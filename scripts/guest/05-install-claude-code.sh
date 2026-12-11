@@ -48,7 +48,12 @@ echo "==> @anthropic-ai/claude-code installieren (neueste Version)"
 npm install -g @anthropic-ai/claude-code
 
 # 3. Start-~/.claude/settings.json
+# ~/.claude und das Audit-Log nur für den eigenen Benutzer lesbar machen: Das Log enthält jeden
+# Bash-Befehl im Klartext, also womöglich auch Tokens, die in einem Befehl auftauchen.
 mkdir -p "$HOME/.claude"
+chmod 700 "$HOME/.claude"
+touch "$HOME/.claude/audit-bash.log"
+chmod 600 "$HOME/.claude/audit-bash.log"
 SETTINGS="$HOME/.claude/settings.json"
 
 if [[ -f "$SETTINGS" ]]; then
@@ -83,6 +88,20 @@ fi
 # 5. ~/projects existiert
 mkdir -p "$HOME/projects"
 
+# 6. Eigene Datei für den API-Schlüssel (Rechte 600), die .bashrc nur einliest.
+# So steht der Schlüssel weder in der Shell-History noch in einer allgemein lesbaren Datei.
+mkdir -p "$HOME/.config"
+KEY_FILE="$HOME/.config/anthropic.env"
+if [[ ! -f "$KEY_FILE" ]]; then
+    install -m 600 /dev/null "$KEY_FILE"
+    echo '# export ANTHROPIC_API_KEY="sk-ant-..."' > "$KEY_FILE"
+fi
+chmod 600 "$KEY_FILE"
+if ! grep -q 'anthropic.env' "$HOME/.bashrc" 2>/dev/null; then
+    # shellcheck disable=SC2016  # $HOME soll erst beim Start der Shell ausgewertet werden
+    echo '[ -f "$HOME/.config/anthropic.env" ] && . "$HOME/.config/anthropic.env"' >> "$HOME/.bashrc"
+fi
+
 cat <<EOM
 
 Claude Code installiert:  $(command -v claude || echo '(noch nicht im PATH - neue Shell öffnen)')
@@ -97,8 +116,12 @@ NÄCHSTE SCHRITTE:
 
    a) EMPFOHLEN: in der Anthropic Console einen SEPARATEN API-Schlüssel
       namens 'sandbox-vm' anlegen (damit du ihn unabhängig von deinem
-      persönlichen Schlüssel widerrufen kannst) und dann exportieren:
-          echo 'export ANTHROPIC_API_KEY="sk-ant-..."' >> ~/.bashrc
+      persönlichen Schlüssel widerrufen kannst) und ihn mit einem Editor in
+      ~/.config/anthropic.env eintragen (Datei hat Rechte 600 und wird von
+      ~/.bashrc eingelesen). Nicht per echo auf der Kommandozeile setzen,
+      sonst landet der Schlüssel in der Shell-History:
+          nano ~/.config/anthropic.env
+          # Zeile:  export ANTHROPIC_API_KEY="sk-ant-..."
           source ~/.bashrc
 
    b) Interaktive Anmeldung (falls deine CLI-Version das unterstützt):
@@ -114,6 +137,7 @@ NÄCHSTE SCHRITTE:
        # Strg-b d zum Abhängen; später von jedem Client wieder anhängen
 
 Das Audit-Log aller Bash-Befehle, die Claude ausführt, liegt unter:  ~/.claude/audit-bash.log
+(nur für dich lesbar; kann Geheimnisse aus Befehlen enthalten -- nicht weitergeben)
 
 Den vollständigen täglichen Ablauf beschreibt docs/13-claude-code-in-the-vm.md.
 EOM

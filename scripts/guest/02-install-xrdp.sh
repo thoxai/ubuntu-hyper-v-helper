@@ -83,6 +83,8 @@ EOF
 sudo chmod a+x /etc/xrdp/startubuntu.sh
 sudo sed -i 's|startwm|startubuntu|g' /etc/xrdp/sesman.ini
 
+# Zeilen mit vorangestelltem "-" überspringt PAM stillschweigend, wenn das Modul fehlt
+# (z. B. pam_kwallet5 ohne KDE oder pam_lastlog, das neuere PAM-Versionen nicht mehr mitliefern).
 echo "==> PAM-Abschnitt installieren, damit der GNOME-Schlüsselbund bei der xrdp-Anmeldung entsperrt wird (keine Abfrage pro Sitzung)"
 sudo tee /etc/pam.d/xrdp-sesman >/dev/null <<'EOT'
 #%PAM-1.0
@@ -95,7 +97,7 @@ auth     required  pam_env.so readenv=1 envfile=/etc/default/locale
 @include common-password
 session    required     pam_limits.so
 session    required     pam_loginuid.so
-session    optional     pam_lastlog.so quiet
+-session   optional     pam_lastlog.so quiet
 @include common-session
 -session optional  pam_gnome_keyring.so auto_start
 -session optional  pam_kwallet5.so auto_start

@@ -22,9 +22,10 @@ Vor jeder größeren Aufgabe: auf dem Host einen Snapshot anlegen (`scripts/host
 
 1. Installiert **Node.js 22 LTS** von NodeSource (das `nodejs`-Paket von Ubuntu 24.04 ist älter, als Claude Code es erwartet).
 2. Installiert `@anthropic-ai/claude-code` global mit `npm`, und zwar mit einem benutzereigenen npm-Präfix unter `~/.npm-global`, damit globale Installationen kein `sudo` brauchen.
-3. Legt eine Start-`~/.claude/settings.json` mit für die Sandbox passenden Standardwerten an (automatische Aktualisierungen an, Audit-Hook an).
+3. Legt eine Start-`~/.claude/settings.json` mit für die Sandbox passenden Standardwerten an (automatische Aktualisierungen an, Audit-Hook an). `~/.claude` erhält die Rechte 700, das Audit-Log 600.
 4. Legt `~/projects/` an, falls es fehlt.
-5. Gibt die Anleitung zur Anmeldung aus.
+5. Legt `~/.config/anthropic.env` (Rechte 600) für den API-Schlüssel an und lässt `~/.bashrc` diese Datei einlesen.
+6. Gibt die Anleitung zur Anmeldung aus.
 
 Prüfen (in einer neuen Shell, nachdem das Skript fertig ist):
 
@@ -37,11 +38,15 @@ which claude
 
 Es gibt mehrere Möglichkeiten – wähle, was zu deiner Abrechnung passt:
 
-- **Anthropic-API-Schlüssel (empfohlen für die Sandbox):** In der Anthropic Console einen *separaten* API-Schlüssel anlegen, etwa mit dem Namen `sandbox-vm`, damit du ihn unabhängig von deinem persönlichen Schlüssel widerrufen kannst. Als Umgebungsvariable setzen (in `~/.bashrc` oder einer projektbezogenen `.envrc`):
+- **Anthropic-API-Schlüssel (empfohlen für die Sandbox):** In der Anthropic Console einen *separaten* API-Schlüssel anlegen, etwa mit dem Namen `sandbox-vm`, damit du ihn unabhängig von deinem persönlichen Schlüssel widerrufen kannst. Mit einem Editor in `~/.config/anthropic.env` eintragen (vom Installationsskript mit Rechten 600 angelegt und von `~/.bashrc` eingelesen):
 
   ```bash
+  nano ~/.config/anthropic.env
+  # Inhalt:
   export ANTHROPIC_API_KEY="sk-ant-..."
   ```
+
+  Den Schlüssel nicht per `echo … >> ~/.bashrc` oder `export …` direkt auf der Kommandozeile setzen – sonst steht er im Klartext in `~/.bash_history`. Die Datei nie in ein Git-Repository committen.
 
 - **Interaktive Anmeldung über `claude`:** siehe `claude --help` / `claude /login` – die CLI entwickelt sich schnell weiter.
 
@@ -84,11 +89,12 @@ Passe sie nach und nach an. Nützliche Ergänzungen:
 
 Für alles über einfache Anpassungen hinaus frag Claude Code selbst (`/config` oder `/help`) – das Schema entwickelt sich weiter.
 
-Das Audit-Log wächst endlos; rotiere es gelegentlich:
+Das Audit-Log enthält jeden Befehl im Klartext – also auch Tokens, die in einem Befehl vorkommen. Es ist deshalb nur für deinen Benutzer lesbar; gib es nicht ungeprüft weiter. Es wächst endlos; rotiere es gelegentlich:
 
 ```bash
 mv ~/.claude/audit-bash.log ~/.claude/audit-bash.log.$(date +%Y%m%d)
 gzip ~/.claude/audit-bash.log.*
+install -m 600 /dev/null ~/.claude/audit-bash.log
 ```
 
 ## 4. Gedächtnis auf Projektebene: `CLAUDE.md`

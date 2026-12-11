@@ -55,7 +55,8 @@ Später wiederherstellen mit `Restore-VMSnapshot -VMName ubuntu-sandbox -Name <n
 
 ## Checkliste zur Hygiene der Zwischenablage
 
-- Nach dem Einfügen eines Tokens: `echo -n '' | xclip -selection clipboard` (oder das Terminal schließen und neu öffnen).
+- Nach dem Einfügen eines Tokens: `echo -n '' | xclip -selection clipboard` (oder das Terminal schließen und neu öffnen). `xclip` ist nicht vorinstalliert (`sudo apt install -y xclip`) und funktioniert nur in einer X11-Sitzung wie der von xrdp.
+- Tokens nicht direkt auf der Kommandozeile eingeben (`export TOKEN=…`) – sie landen sonst in `~/.bash_history`. Stattdessen in eine Datei mit Rechten 600 schreiben und einlesen (siehe [13-claude-code-in-the-vm.md](13-claude-code-in-the-vm.md)).
 - `.env`-Dateien nicht länger als nötig im Editor geöffnet lassen.
 - Geheime Dateien nicht im Terminal mit `cat` ausgeben – sie bleiben im Scrollback und in den tmux-Puffern stehen.
 

@@ -14,6 +14,8 @@ Docker Desktop unter Linux betreibt Docker in einer eigenen VM über KVM/QEMU �
 4. Fügt deinen Benutzer der Gruppe `docker` hinzu.
 5. Prüft die Installation mit `docker run --rm hello-world`.
 
+**Sicherheitshinweis:** Mitglieder der Gruppe `docker` haben faktisch root-Rechte in der VM (z. B. über `docker run -v /:/host`). Für diese Sandbox ist das so gewollt – die Grenze ist die VM, nicht der Benutzer darin. Außerhalb einer Wegwerf-VM sollte man das nicht unbedacht übernehmen.
+
 Damit die Gruppenmitgliedschaft in deiner Shell greift, musst du dich **ab- und wieder anmelden** (oder `newgrp docker` ausführen).
 
 ## Hinweise zum Speicher

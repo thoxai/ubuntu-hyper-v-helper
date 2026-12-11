@@ -12,6 +12,12 @@ VS Code läuft auf dem Host (oder einem beliebigen anderen Rechner im LAN), bear
 
 Das Bootstrap-Skript ([`scripts/guest/01-bootstrap.sh`](../scripts/guest/01-bootstrap.sh)) installiert bereits `openssh-server`. Führe in der VM [`scripts/guest/04-prepare-vscode-remote.sh`](../scripts/guest/04-prepare-vscode-remote.sh) aus, um sshd zu härten (nur Public Key, kein root, kein Passwort) und `~/projects` anzulegen. Am Ende gibt es außerdem einen fertigen SSH-Konfigurationsausschnitt zum Einfügen aus.
 
+Die Härtung landet in `/etc/ssh/sshd_config.d/00-sandbox-hardening.conf`. Diese Datei wird vor allen anderen Drop-ins gelesen und kann deshalb nicht von einer Datei wie `50-cloud-init.conf` überstimmt werden. Damit du dich nicht aussperrst, schaltet das Skript die Passwortanmeldung erst ab, wenn in `~/.ssh/authorized_keys` mindestens ein Schlüssel steht. Die Reihenfolge ist also:
+
+1. Skript ausführen (root-Anmeldung wird gesperrt, Passwortanmeldung bleibt vorerst an).
+2. Schlüssel vom Client mit `ssh-copy-id` übertragen (Schritt 4 unten).
+3. Skript **erneut** ausführen – jetzt wird die Passwortanmeldung abgeschaltet.
+
 sshd prüfen:
 
 ```bash
@@ -50,6 +56,7 @@ Ubuntu 24.04 bringt glibc 2.39 mit – deutlich über der Mindestversion 2.28 vo
    ```
 
 6. In jeder Shell sollte `ssh ubuntu-sandbox` dich nun ohne Passwort in die VM bringen.
+7. Jetzt in der VM `./scripts/guest/04-prepare-vscode-remote.sh` noch einmal ausführen, damit die Passwortanmeldung abgeschaltet wird. Prüfen mit `sudo sshd -T | grep -i passwordauthentication` (erwartet: `passwordauthentication no`).
 
 Verwendest du einen mit Passphrase geschützten Schlüssel (empfohlen), sorge dafür, dass auf dem Client `ssh-agent` läuft, damit VS Code Remote-SSH nicht bei jeder Verbindung nachfragt.
 
@@ -86,5 +93,5 @@ Für Claude Code mit `--dangerously-skip-permissions` gilt: **als Arbeitsbereich
 
 - **„Could not establish connection“** → in einer Shell `ssh -v ubuntu-sandbox` ausführen und die ausführliche Ausgabe lesen. Fast immer: falsche IP, falscher Schlüssel oder sshd läuft in der VM nicht.
 - **Installation von `vscode-server` hängt** → Speicherplatz in der VM prüfen (`df -h ~`). Der Server selbst hat ~200 MB, beim ersten Installieren von Erweiterungen kommt aber mehr dazu.
-- **Verbindung bricht alle paar Minuten ab** → `ServerAliveInterval` in der SSH-Konfiguration verringern (z. B. auf 15) oder in `/etc/ssh/sshd_config` der VM `ClientAliveInterval 30` setzen (das Vorbereitungsskript erledigt das bereits).
+- **Verbindung bricht alle paar Minuten ab** → `ServerAliveInterval` in der SSH-Konfiguration verringern (z. B. auf 15) oder in der VM `ClientAliveInterval 30` setzen (das Vorbereitungsskript erledigt das bereits in `/etc/ssh/sshd_config.d/00-sandbox-hardening.conf`).
 - **Hohe CPU-Last durch `node` von VS Code** → meist eine Arbeitsbereichserweiterung, die ein riesiges `node_modules` durchsucht. `**/node_modules` in den Arbeitsbereichseinstellungen zu `files.watcherExclude` hinzufügen.
