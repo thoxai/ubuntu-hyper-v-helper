@@ -1,31 +1,31 @@
 #!/usr/bin/env bash
-# Prepare the VM to be a comfortable VS Code Remote-SSH target.
-# Hardens sshd (pubkey-only, no root, no password), creates ~/projects, and
-# prints the SSH-config snippet to add on each client machine.
+# Die VM als komfortables Ziel für VS Code Remote-SSH vorbereiten.
+# Härtet sshd (nur Public Key, kein root, kein Passwort), legt ~/projects an und
+# gibt den SSH-Konfigurationsausschnitt aus, der auf jedem Client-Rechner ergänzt wird.
 # Idempotent.
 
 set -euo pipefail
 
 if [[ $EUID -eq 0 ]]; then
-    echo "Run as your normal user, not root. The script uses sudo where needed." >&2
+    echo "Bitte mit dem normalen Benutzerkonto ausführen, nicht als root. Das Skript verwendet sudo, wo nötig." >&2
     exit 1
 fi
 
-echo "==> Ensuring openssh-server is installed and running"
+echo "==> Sicherstellen, dass openssh-server installiert ist und läuft"
 sudo apt-get update
 sudo apt-get install -y openssh-server
 sudo systemctl enable --now ssh
 
-echo "==> Hardening sshd: disable root login + password auth"
+echo "==> sshd härten: root-Anmeldung und Passwortanmeldung deaktivieren"
 sudo sed -i 's/^#\?PermitRootLogin .*/PermitRootLogin no/'           /etc/ssh/sshd_config
 sudo sed -i 's/^#\?PasswordAuthentication .*/PasswordAuthentication no/' /etc/ssh/sshd_config
 sudo sed -i 's/^#\?ChallengeResponseAuthentication .*/ChallengeResponseAuthentication no/' /etc/ssh/sshd_config
 sudo sed -i 's/^#\?KbdInteractiveAuthentication .*/KbdInteractiveAuthentication no/' /etc/ssh/sshd_config
 
-# Make sure pubkey auth is on (default is yes, but be explicit)
+# Sicherstellen, dass die Public-Key-Anmeldung aktiv ist (Standard ist yes, aber ausdrücklich ist besser)
 sudo sed -i 's/^#\?PubkeyAuthentication .*/PubkeyAuthentication yes/'  /etc/ssh/sshd_config
 
-# Keepalive so VS Code Remote-SSH survives WiFi blips
+# Keepalive, damit VS Code Remote-SSH kurze WLAN-Aussetzer übersteht
 if ! grep -q '^ClientAliveInterval' /etc/ssh/sshd_config; then
     echo "ClientAliveInterval 30" | sudo tee -a /etc/ssh/sshd_config >/dev/null
     echo "ClientAliveCountMax 6"  | sudo tee -a /etc/ssh/sshd_config >/dev/null
@@ -33,36 +33,36 @@ fi
 
 sudo systemctl restart ssh
 
-echo "==> Ensuring ~/.ssh exists and authorized_keys is set up"
+echo "==> Sicherstellen, dass ~/.ssh existiert und authorized_keys eingerichtet ist"
 mkdir -p "$HOME/.ssh"
 chmod 700 "$HOME/.ssh"
 touch "$HOME/.ssh/authorized_keys"
 chmod 600 "$HOME/.ssh/authorized_keys"
 
-echo "==> Creating ~/projects (a conventional dir for VS Code workspaces)"
+echo "==> ~/projects anlegen (übliches Verzeichnis für VS-Code-Arbeitsbereiche)"
 mkdir -p "$HOME/projects"
 
-# Detect the VM's primary LAN IP for printing the SSH config snippet
+# Primäre LAN-IP der VM ermitteln, um sie im SSH-Konfigurationsausschnitt auszugeben
 LAN_IP="$(ip -4 -o route get 1 2>/dev/null | awk '{print $7; exit}')"
-LAN_IP="${LAN_IP:-<vm-LAN-ip>}"
+LAN_IP="${LAN_IP:-<LAN-IP-der-VM>}"
 
 cat <<EOF
 
 ---------------------------------------------------------------------
-SSH on the VM is hardened: pubkey-only, no password, no root login.
+SSH in der VM ist gehärtet: nur Public Key, kein Passwort, keine root-Anmeldung.
 
-NEXT STEP (do this on EACH client machine you want to connect from):
+NÄCHSTER SCHRITT (auf JEDEM Client-Rechner, von dem aus du dich verbinden willst):
 
-1) Generate an ed25519 key (skip if you already have one):
+1) Einen ed25519-Schlüssel erzeugen (überspringen, falls schon vorhanden):
        ssh-keygen -t ed25519 -C "\$(hostname)-to-ubuntu-sandbox" -f ~/.ssh/ubuntu_sandbox_ed25519
 
-2) Copy the public key into this VM:
+2) Den öffentlichen Schlüssel in diese VM kopieren:
        ssh-copy-id -i ~/.ssh/ubuntu_sandbox_ed25519.pub $USER@$LAN_IP
 
-   (Or, if password auth is already disabled and you're locked out, paste the
-    pubkey directly into ~/.ssh/authorized_keys via the local console.)
+   (Oder, falls die Passwortanmeldung schon deaktiviert ist und du ausgesperrt bist, den
+    öffentlichen Schlüssel über die lokale Konsole direkt in ~/.ssh/authorized_keys einfügen.)
 
-3) Add to ~/.ssh/config on the client:
+3) In ~/.ssh/config auf dem Client ergänzen:
        Host ubuntu-sandbox
            HostName $LAN_IP
            User $USER
@@ -71,15 +71,15 @@ NEXT STEP (do this on EACH client machine you want to connect from):
            ServerAliveInterval 30
            ServerAliveCountMax 6
 
-4) Connect:
+4) Verbinden:
        ssh ubuntu-sandbox
 
-5) In VS Code on the client:
-       - Install the "Remote - SSH" extension.
+5) In VS Code auf dem Client:
+       - Die Erweiterung "Remote - SSH" installieren.
        - F1 -> Remote-SSH: Connect to Host... -> ubuntu-sandbox
-       - File -> Open Folder -> /home/$USER/projects (or wherever your code lives)
+       - Datei -> Ordner öffnen -> /home/$USER/projects (oder wo auch immer dein Code liegt)
 
-This VM's current LAN IP is $LAN_IP. Reserve this IP for the VM's MAC
-in your home router's DHCP settings if you want it to stay stable.
+Die aktuelle LAN-IP dieser VM ist $LAN_IP. Reserviere diese IP in den DHCP-Einstellungen
+deines Heimrouters für die MAC-Adresse der VM, wenn sie stabil bleiben soll.
 ---------------------------------------------------------------------
 EOF

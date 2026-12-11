@@ -1,75 +1,75 @@
 # CLAUDE.md
 
-Conventions for working in this repo with Claude Code.
+Konventionen für die Arbeit an diesem Repo mit Claude Code.
 
-## What this repo is
+## Worum es in diesem Repo geht
 
-Documentation and helper scripts for building an Ubuntu 24.04 desktop VM on Hyper-V (Windows 11 Pro) as a sandbox for Claude Code with `--dangerously-skip-permissions`. It is a setup helper — there is **no application code here**. Don't add one.
+Dokumentation und Hilfsskripte zum Aufbau einer Ubuntu-24.04-Desktop-VM unter Hyper-V (Windows 11 Pro) als Sandbox für Claude Code mit `--dangerously-skip-permissions`. Es ist eine Einrichtungshilfe – hier gibt es **keinen Anwendungscode**. Füge keinen hinzu.
 
-## File layout
+## Dateistruktur
 
-- `README.md` — entry point, numbered quick-start, repo map. Update when adding/removing a doc or script.
-- `docs/NN-topic.md` — one numbered Markdown doc per topic. Numbers establish reading order. Cross-link with relative paths.
-- `scripts/host/*.ps1` — PowerShell, run on the Windows host **as Administrator**. Operational only — no host *configuration* scripts (those steps are documented as Hyper-V Manager + small PowerShell blocks the user runs by hand).
-- `scripts/guest/*.sh` — bash, run inside the Ubuntu VM **as the user's normal account** (not root).
-- The **single source of truth** for default values (VM name, memory, disk, etc.) is `docs/01-architecture-decisions.md`. If you change defaults, update that doc and any references in the docs and scripts in the same commit.
+- `README.md` – Einstieg, nummerierter Schnellstart, Übersicht über das Repo. Aktualisieren, wenn ein Dokument oder Skript hinzukommt oder entfernt wird.
+- `docs/NN-thema.md` – ein nummeriertes Markdown-Dokument pro Thema. Die Nummern legen die Lesereihenfolge fest. Querverweise mit relativen Pfaden.
+- `scripts/host/*.ps1` – PowerShell, auf dem Windows-Host **als Administrator** ausführen. Nur für den Betrieb – keine Skripte zur Host-*Konfiguration* (diese Schritte sind als Hyper-V-Manager-Anleitung plus kleine PowerShell-Blöcke dokumentiert, die der Benutzer selbst ausführt).
+- `scripts/guest/*.sh` – bash, in der Ubuntu-VM **mit dem normalen Benutzerkonto** ausführen (nicht als root).
+- Die **einzige maßgebliche Quelle** für Standardwerte (VM-Name, Arbeitsspeicher, Festplatte usw.) ist `docs/01-architecture-decisions.md`. Wer Standardwerte ändert, passt dieses Dokument und alle Verweise in Dokumenten und Skripten im selben Commit an.
 
-## Architectural rules (don't violate without discussing)
+## Architekturregeln (nicht ohne Rücksprache brechen)
 
-- **Generation 2 + Microsoft UEFI Certificate Authority** Secure Boot template.
-- **Static memory, Dynamic Memory off, nested virtualization off.** Linux Docker Engine doesn't need nested virt; leaving it off keeps Dynamic Memory and runtime memory resize available.
-- **Network: External Switch on the host's wired NIC.** Host is wired; the VM gets DHCP from the home router and lives directly on the LAN. **No NAT switch, no port forwarding, no Tailscale, no virtual-router setup** — these were considered and trimmed for simplicity.
-- **Host actions stay manual.** VM creation, switch creation, and host-side firewall changes are documented as Hyper-V Manager + a small PowerShell block — not as host scripts. The only host script is `snapshot.ps1`, which is operational, not configurational.
-- **Host ↔ VM isolation is the whole point.** Don't add docs/scripts that mount host folders, share host clipboards in long-running sessions, or copy host credentials into the VM. If a feature would weaken isolation, flag it explicitly.
-- **xrdp uses the TigerVNC backend**, not Xorg (the Xorg backend regressed in Feb 2025). The install script must actually edit `/etc/xrdp/xrdp.ini` and `/etc/xrdp/sesman.ini` to switch backends — not just install the TigerVNC packages.
-- **Docker is Docker CE from the official apt repo**, not the snap, not Docker Desktop.
+- **Generation 2 + Secure-Boot-Vorlage „Microsoft UEFI Certificate Authority“.**
+- **Statischer Arbeitsspeicher, dynamischer Arbeitsspeicher aus, verschachtelte Virtualisierung aus.** Die Linux-Docker-Engine braucht keine verschachtelte Virtualisierung; bleibt sie aus, sind dynamischer Arbeitsspeicher und Größenänderungen zur Laufzeit weiterhin möglich.
+- **Netzwerk: externer Switch auf der kabelgebundenen Netzwerkkarte des Hosts.** Der Host ist per Kabel angebunden; die VM bezieht DHCP vom Heimrouter und hängt direkt im LAN. **Kein NAT-Switch, keine Portweiterleitung, kein Tailscale, kein virtueller Router** – diese Varianten wurden geprüft und der Einfachheit halber gestrichen.
+- **Host-Aktionen bleiben manuell.** Anlegen von VM und Switch sowie Firewall-Änderungen auf dem Host werden als Hyper-V-Manager-Anleitung plus kleiner PowerShell-Block dokumentiert – nicht als Host-Skripte. Das einzige Host-Skript ist `snapshot.ps1`, und das dient dem Betrieb, nicht der Konfiguration.
+- **Die Isolation zwischen Host und VM ist der eigentliche Zweck.** Keine Dokumente oder Skripte hinzufügen, die Host-Ordner einbinden, die Host-Zwischenablage in lang laufenden Sitzungen teilen oder Host-Zugangsdaten in die VM kopieren. Wenn eine Funktion die Isolation schwächen würde, ausdrücklich darauf hinweisen.
+- **xrdp nutzt das TigerVNC-Backend**, nicht Xorg (das Xorg-Backend hat seit Februar 2025 eine Regression). Das Installationsskript muss `/etc/xrdp/xrdp.ini` und `/etc/xrdp/sesman.ini` tatsächlich bearbeiten, um das Backend umzustellen – es reicht nicht, nur die TigerVNC-Pakete zu installieren.
+- **Docker ist Docker CE aus dem offiziellen apt-Repository**, nicht das Snap-Paket und nicht Docker Desktop.
 
-## Script conventions
+## Skriptkonventionen
 
 PowerShell (`scripts/host/*.ps1`):
-- Top-of-file `#Requires -RunAsAdministrator` and a comment-based `.SYNOPSIS` / `.EXAMPLE` block.
-- `param(...)` block at the top with sane defaults.
+- Am Dateianfang `#Requires -RunAsAdministrator` und ein kommentarbasierter `.SYNOPSIS`-/`.EXAMPLE`-Block.
+- `param(...)`-Block am Anfang mit sinnvollen Standardwerten.
 - `$ErrorActionPreference = "Stop"`.
 - **Idempotent.**
 
 Bash (`scripts/guest/*.sh`):
-- Shebang `#!/usr/bin/env bash` and `set -euo pipefail`.
-- Refuse to run as root (`if [[ $EUID -eq 0 ]]; then ... exit 1; fi`); use `sudo` internally.
-- Idempotent: `apt-get install -y` is fine, `sed -i` patterns must not double-apply, `tee >` writes (not `tee -a`) for config files we own. Use Python heredocs (`sudo python3 - <<'PY'`) for non-trivial config-file surgery instead of fragile multi-line `sed`.
-- `chmod +x` the script in the same commit you add it.
+- Shebang `#!/usr/bin/env bash` und `set -euo pipefail`.
+- Ausführung als root verweigern (`if [[ $EUID -eq 0 ]]; then ... exit 1; fi`); intern `sudo` verwenden.
+- Idempotent: `apt-get install -y` ist in Ordnung, `sed -i`-Muster dürfen nicht doppelt greifen, für Konfigurationsdateien, die uns gehören, `tee >` schreiben (nicht `tee -a`). Für nicht triviale Eingriffe in Konfigurationsdateien Python-Heredocs (`sudo python3 - <<'PY'`) statt fehleranfälliger mehrzeiliger `sed`-Aufrufe verwenden.
+- Das Skript im selben Commit, in dem es hinzukommt, mit `chmod +x` ausführbar machen.
 
-Both:
-- End with a short "what to do next" message printed to stdout.
+Beide:
+- Am Ende eine kurze Meldung „wie geht es weiter“ auf stdout ausgeben.
 
-## Doc conventions
+## Dokumentationskonventionen
 
-- Lowercase, hyphenated filenames (`07-remote-desktop-options.md`).
-- Title is `# NN — Topic`.
-- Lead with a short purpose sentence, then practical steps. Save deep "why" for a "## Why" or comparison table near the end.
-- Link to other docs with relative paths from the file's own location (e.g. inside `docs/`: `[06-enhanced-session.md](06-enhanced-session.md)`; from the repo root: `[06-enhanced-session.md](docs/06-enhanced-session.md)`).
-- Use tables for comparisons.
-- No emoji except sparingly in tables (✅/❌/⚠️) where they aid scanning.
+- Dateinamen in Kleinbuchstaben mit Bindestrichen (`07-remote-desktop-options.md`).
+- Überschrift im Format `# NN — Thema`.
+- Mit einem kurzen Satz zum Zweck beginnen, dann die praktischen Schritte. Ausführliche Begründungen gehören in einen Abschnitt „## Warum“ oder eine Vergleichstabelle gegen Ende.
+- Auf andere Dokumente mit Pfaden relativ zum Speicherort der Datei verlinken (z. B. innerhalb von `docs/`: `[06-enhanced-session.md](06-enhanced-session.md)`; vom Repo-Wurzelverzeichnis aus: `[06-enhanced-session.md](docs/06-enhanced-session.md)`).
+- Für Vergleiche Tabellen verwenden.
+- Keine Emojis außer sparsam in Tabellen (✅/❌/⚠️), wo sie die Übersicht verbessern.
 
-## Commit style
+## Commit-Stil
 
-- Subject ≤ 70 characters, imperative mood, no trailing period.
-- Body explains the *why* and significant choices, not a file list (the diff shows that).
-- Group logically related additions into one commit. Two clear commits beat one mixed one.
-- Always include the `Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>` trailer on commits you make.
+- Betreffzeile ≤ 70 Zeichen, im Imperativ, ohne Punkt am Ende.
+- Der Text erklärt das *Warum* und wesentliche Entscheidungen, keine Dateiliste (die zeigt der Diff).
+- Zusammengehörige Ergänzungen in einem Commit bündeln. Zwei klare Commits sind besser als ein gemischter.
+- Bei eigenen Commits immer den Trailer `Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>` angeben.
 
-## What "done" looks like for a change
+## Wann eine Änderung „fertig“ ist
 
-- README's quick-start and repo-layout sections reflect the new/changed files.
-- Numbered ordering is preserved (renumber only if the new doc genuinely changes the reading order).
-- Scripts run cleanly twice in a row (idempotency).
-- Cross-links between docs are correct and relative.
+- Schnellstart und Repo-Übersicht in der README spiegeln die neuen bzw. geänderten Dateien wider.
+- Die Nummerierung bleibt erhalten (nur neu nummerieren, wenn ein neues Dokument die Lesereihenfolge tatsächlich ändert).
+- Skripte laufen zweimal hintereinander fehlerfrei durch (Idempotenz).
+- Querverweise zwischen Dokumenten sind korrekt und relativ.
 
-## Out of scope
+## Außerhalb des Umfangs
 
-- Don't add CI/CD, tests, or build tooling — there's no code to build.
-- Don't add a package manifest (`package.json`, etc.).
-- Don't add binary assets (screenshots, ISOs, VHDX templates).
-- Don't restructure into subdirectories beyond `docs/` and `scripts/{host,guest}/` without discussing.
-- Don't re-add NAT switching, port forwarding, or Tailscale — they were removed deliberately as part of the trim. Discuss before reintroducing.
-- Don't re-add a guest-side firewall script or a `ufw` allowlist. The VM is meant to be fully LAN-reachable on every port an application binds; outbound filtering by protocol/port isn't the right layer for the agent-isolation threat model (disconnect the vSwitch if you want a kill-switch). This was considered and removed deliberately.
-- Don't invent mobility / off-LAN scenarios ("laptop at a coffee shop", roaming, etc.). The host is a stationary Windows 11 Pro desktop on wired Ethernet; anything about "what if the VM moved to another network" is out of scope.
+- Kein CI/CD, keine Tests, keine Build-Werkzeuge hinzufügen – es gibt keinen Code zu bauen.
+- Kein Paketmanifest hinzufügen (`package.json` usw.).
+- Keine Binärdateien hinzufügen (Screenshots, ISOs, VHDX-Vorlagen).
+- Ohne Rücksprache keine weiteren Unterverzeichnisse außer `docs/` und `scripts/{host,guest}/` einführen.
+- NAT-Switch, Portweiterleitung oder Tailscale nicht wieder einführen – sie wurden im Zuge der Verschlankung bewusst entfernt. Vor einer Wiedereinführung Rücksprache halten.
+- Kein Firewall-Skript für den Gast und keine `ufw`-Allowlist wieder einführen. Die VM soll im LAN auf jedem Port, an den sich eine Anwendung bindet, vollständig erreichbar sein; ausgehende Filterung nach Protokoll/Port ist für das Bedrohungsmodell der Agenten-Isolation nicht die richtige Ebene (wer einen Notausschalter will, trennt den vSwitch). Das wurde geprüft und bewusst entfernt.
+- Keine Mobilitätsszenarien oder Szenarien außerhalb des LANs erfinden („Laptop im Café“, Roaming usw.). Der Host ist ein stationärer Windows-11-Pro-Desktop-PC am kabelgebundenen Ethernet; alles zum Thema „was, wenn die VM in ein anderes Netz umzieht“ liegt außerhalb des Umfangs.

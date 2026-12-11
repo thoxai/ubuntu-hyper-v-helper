@@ -1,60 +1,60 @@
-# 06 — Enhanced Session Mode (xrdp via hv_sock)
+# 06 — Erweiterter Sitzungsmodus (xrdp über hv_sock)
 
-Enhanced Session Mode lets `vmconnect` (and any RDP client) talk to the VM over Hyper-V's hardware socket transport (`hv_sock`) instead of needing a network round-trip. Benefits: better resolution scaling, audio, clipboard, and the ability to connect *before* the VM has a working network.
+Mit dem erweiterten Sitzungsmodus spricht `vmconnect` (und jeder RDP-Client) über den Hardware-Socket-Transport von Hyper-V (`hv_sock`) mit der VM, statt den Umweg über das Netzwerk zu nehmen. Vorteile: bessere Skalierung der Auflösung, Audio, Zwischenablage und die Möglichkeit, sich zu verbinden, *bevor* die VM ein funktionierendes Netzwerk hat.
 
-## Run the helper
+## Hilfsskript ausführen
 
 ```bash
 ./scripts/guest/02-install-xrdp.sh
 ```
 
-What it does:
+Was es tut:
 
-1. Installs `xrdp`, `tigervnc-standalone-server`, and `tigervnc-xorg-extension`.
-2. Configures xrdp to listen on both **TCP 3389** and **`vsock://-1:3389`** (the hv_sock transport for Enhanced Session).
-3. **Removes the `[Xorg]` session block from `/etc/xrdp/xrdp.ini`** so the regressed Xorg backend is no longer the default.
-4. **Adds tuning params to the `[Xvnc]` section of `/etc/xrdp/sesman.ini`** (`-CompareFB 1`, `-ZlibLevel 0`, `-geometry 1920x1080`) so the TigerVNC backend gives a usable framerate.
-5. Forces a GNOME session via a small `startubuntu.sh` wrapper.
-6. Installs a PAM stanza that unlocks the GNOME keyring at xrdp login (no per-session password prompt).
-7. Blacklists `vmw_vsock_vmci_transport` (avoids a known login delay).
-8. Pins `xrdp`, `xorgxrdp`, and the TigerVNC packages with `apt-mark hold` so `unattended-upgrades` can't re-introduce the regression. Unhold with `sudo apt-mark unhold xrdp xorgxrdp tigervnc-standalone-server tigervnc-xorg-extension` when you want updates.
+1. Installiert `xrdp`, `tigervnc-standalone-server` und `tigervnc-xorg-extension`.
+2. Konfiguriert xrdp so, dass es sowohl auf **TCP 3389** als auch auf **`vsock://-1:3389`** lauscht (der hv_sock-Transport für die erweiterte Sitzung).
+3. **Entfernt den Sitzungsblock `[Xorg]` aus `/etc/xrdp/xrdp.ini`**, damit das fehlerhafte Xorg-Backend nicht mehr der Standard ist.
+4. **Ergänzt Tuning-Parameter im Abschnitt `[Xvnc]` von `/etc/xrdp/sesman.ini`** (`-CompareFB 1`, `-ZlibLevel 0`, `-geometry 1920x1080`), damit das TigerVNC-Backend eine brauchbare Bildrate liefert.
+5. Erzwingt über ein kleines Wrapper-Skript `startubuntu.sh` eine GNOME-Sitzung.
+6. Installiert einen PAM-Abschnitt, der den GNOME-Schlüsselbund bei der xrdp-Anmeldung entsperrt (keine Passwortabfrage pro Sitzung).
+7. Setzt `vmw_vsock_vmci_transport` auf die Blacklist (vermeidet eine bekannte Verzögerung bei der Anmeldung).
+8. Fixiert `xrdp`, `xorgxrdp` und die TigerVNC-Pakete mit `apt-mark hold`, damit `unattended-upgrades` die Regression nicht wieder einschleppt. Wenn du Aktualisierungen willst, hebst du das mit `sudo apt-mark unhold xrdp xorgxrdp tigervnc-standalone-server tigervnc-xorg-extension` auf.
 
-After it finishes, **fully shut the VM down** (don't just reboot):
+Nach Abschluss die VM **vollständig herunterfahren** (nicht nur neu starten):
 
 ```bash
 sudo poweroff
 ```
 
-Hyper-V negotiates the hv_sock channel at boot — a power cycle is the cleanest way to make sure the new transport is picked up.
+Hyper-V handelt den hv_sock-Kanal beim Start aus – ein vollständiges Aus- und Einschalten ist der sauberste Weg, damit der neue Transport übernommen wird.
 
-## Connecting
+## Verbinden
 
-- **From the Hyper-V host:** open Hyper-V Manager → right-click the VM → Connect. The toolbar will show "Enhanced Session" — click it. You'll get a resolution / display options dialog.
-- **From other LAN machines (RDP):** `mstsc` on Windows, *Microsoft Remote Desktop* on macOS, or *Remmina* on Linux, pointed at `<vm-LAN-ip>:3389`. This goes over TCP, not hv_sock — same UX, slightly less polished integrations (clipboard depends on the client).
+- **Vom Hyper-V-Host aus:** Hyper-V-Manager öffnen → Rechtsklick auf die VM → Verbinden. In der Symbolleiste erscheint „Erweiterte Sitzung“ – darauf klicken. Es öffnet sich ein Dialog für Auflösung und Anzeigeoptionen.
+- **Von anderen Rechnern im LAN (RDP):** `mstsc` unter Windows, *Microsoft Remote Desktop* unter macOS oder *Remmina* unter Linux, jeweils auf `<LAN-IP-der-VM>:3389`. Das läuft über TCP, nicht über hv_sock – gleiche Bedienung, etwas weniger ausgefeilte Integration (die Zwischenablage hängt vom Client ab).
 
-## Sandbox hygiene
+## Sandbox-Hygiene
 
-In the `vmconnect` "Show Options → Local Resources" dialog **before connecting**:
+Im Dialog „Optionen einblenden → Lokale Ressourcen“ von `vmconnect` **vor dem Verbinden**:
 
-- ❌ Uncheck **Drives** (drive redirection — biggest data leak vector).
-- ❌ Uncheck **Printers**, **Smart cards**, **Ports** unless you actively need them.
-- ✅ Leave **Clipboard** if you want copy/paste, but treat it as a leak channel — never paste credentials.
+- ❌ **Laufwerke** abwählen (Laufwerksumleitung – der größte Weg für Datenabfluss).
+- ❌ **Drucker**, **Smartcards**, **Anschlüsse** abwählen, sofern du sie nicht aktiv brauchst.
+- ✅ **Zwischenablage** aktiviert lassen, wenn du Kopieren/Einfügen willst, sie aber als möglichen Abflusskanal betrachten – niemals Zugangsdaten einfügen.
 
-Server-side equivalent (block all redirected channels at the xrdp level):
+Serverseitiges Gegenstück (sämtliche umgeleiteten Kanäle auf xrdp-Ebene sperren):
 
 ```bash
 sudo sed -i 's/^allow_channels=true/allow_channels=false/' /etc/xrdp/xrdp.ini
 sudo systemctl restart xrdp
 ```
 
-## Troubleshooting
+## Fehlerbehebung
 
-- **"Enhanced Session" button greyed out:** check Hyper-V Manager → Hyper-V Settings → Server / User both have Enhanced Session Mode enabled (see [02-host-prereqs.md](02-host-prereqs.md)).
-- **Black screen forever after login:** don't move the mouse during the few seconds after entering credentials — known race in xrdp's GNOME handoff.
-- **"Cannot connect" right after install:** confirm `Set-VM -Name ubuntu-sandbox -EnhancedSessionTransportType HvSocket` ran on the host (the PowerShell block in [03-create-vm.md](03-create-vm.md)).
-- **Blank desktop / can't log in remotely while logged in locally:** xrdp doesn't share sessions with the local console. Log out locally before connecting remotely. (Long-standing xrdp limitation.)
-- **After an apt upgrade, things broke:** restore configs from `/etc/xrdp/*.bak` (the install script saves them) and reapply the `vsock://` line. Or re-run the install script — it's idempotent.
+- **Schaltfläche „Erweiterte Sitzung“ ausgegraut:** Im Hyper-V-Manager → Hyper-V-Einstellungen prüfen, ob unter Server und Benutzer jeweils der erweiterte Sitzungsmodus aktiviert ist (siehe [02-host-prereqs.md](02-host-prereqs.md)).
+- **Nach der Anmeldung dauerhaft schwarzer Bildschirm:** In den ersten Sekunden nach Eingabe der Zugangsdaten die Maus nicht bewegen – bekannte Race-Condition bei der GNOME-Übergabe von xrdp.
+- **„Verbindung nicht möglich“ direkt nach der Installation:** Prüfen, ob `Set-VM -Name ubuntu-sandbox -EnhancedSessionTransportType HvSocket` auf dem Host ausgeführt wurde (der PowerShell-Block in [03-create-vm.md](03-create-vm.md)).
+- **Leerer Desktop / keine Remote-Anmeldung möglich, während du lokal angemeldet bist:** xrdp teilt keine Sitzungen mit der lokalen Konsole. Vor der Remote-Verbindung lokal abmelden. (Seit Langem bekannte Einschränkung von xrdp.)
+- **Nach einem apt-Upgrade funktioniert nichts mehr:** Konfigurationen aus `/etc/xrdp/*.bak` wiederherstellen (das Installationsskript legt sie an) und die `vsock://`-Zeile erneut eintragen. Oder das Installationsskript erneut ausführen – es ist idempotent.
 
-## Skip xrdp entirely?
+## Ganz auf xrdp verzichten?
 
-For pure Claude Code work you may not need a desktop at all. Plain SSH + tmux ([12-tmux-workflow.md](12-tmux-workflow.md)) plus VS Code Remote-SSH ([08-vscode-remote.md](08-vscode-remote.md)) covers ~95% of dev work, faster and with smaller attack surface.
+Für reine Arbeit mit Claude Code brauchst du womöglich gar keinen Desktop. Einfaches SSH + tmux ([12-tmux-workflow.md](12-tmux-workflow.md)) plus VS Code Remote-SSH ([08-vscode-remote.md](08-vscode-remote.md)) decken ~95 % der Entwicklungsarbeit ab – schneller und mit kleinerer Angriffsfläche.

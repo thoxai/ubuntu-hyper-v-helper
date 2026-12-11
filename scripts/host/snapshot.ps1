@@ -1,7 +1,7 @@
-#Requires -RunAsAdministrator
+﻿#Requires -RunAsAdministrator
 <#
 .SYNOPSIS
-    Take a timestamped production checkpoint of the VM.
+    Einen Produktionsprüfpunkt der VM mit Zeitstempel anlegen.
 
 .EXAMPLE
     .\snapshot.ps1 -Note "before-claude-refactor"
@@ -13,18 +13,18 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-# Sanitize $Note so the snapshot name is always valid (slashes/colons/spaces would otherwise
-# trip up shell quoting later).
+# $Note bereinigen, damit der Snapshot-Name immer gültig ist (Schrägstriche, Doppelpunkte und
+# Leerzeichen würden später sonst beim Quoting in der Shell Probleme machen).
 $safeNote = ($Note -replace '[^A-Za-z0-9._-]', '-').Trim('-')
 if (-not $safeNote) { $safeNote = "manual" }
 
 $stamp = Get-Date -Format "yyyyMMdd-HHmm"
 $name  = "$VMName-$stamp-$safeNote"
 
-Write-Host "Creating production checkpoint: $name"
+Write-Host "Produktionsprüfpunkt wird angelegt: $name"
 Checkpoint-VM -Name $VMName -SnapshotName $name
 
 Write-Host ""
-Write-Host "Existing snapshots:"
+Write-Host "Vorhandene Snapshots:"
 Get-VMSnapshot -VMName $VMName | Sort-Object CreationTime -Descending |
     Format-Table Name,CreationTime,SnapshotType

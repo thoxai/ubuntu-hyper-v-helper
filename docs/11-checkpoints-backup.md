@@ -1,23 +1,23 @@
-# 11 — Checkpoints & backup
+# 11 — Prüfpunkte & Backup
 
-## Production vs Standard checkpoints
+## Produktions- vs. Standardprüfpunkte
 
-| Type | What it captures | Crash-consistent? | App-consistent? | Reverts memory? | Right for |
+| Typ | Was erfasst wird | Absturzkonsistent? | Anwendungskonsistent? | Setzt Arbeitsspeicher zurück? | Geeignet für |
 |---|---|---|---|---|---|
-| **Standard** | Disk + RAM | Yes | No | Yes | Quick "scratch" experiments where you want to roll back the running state. Risky with Docker (containers may end up in a half-state). |
-| **Production** | Disk only, via fs-freeze on Linux | Yes | Yes | No (boots cold) | What we use. Safe for Docker — containers boot fresh after restore. |
+| **Standard** | Festplatte + RAM | Ja | Nein | Ja | Schnelle Wegwerf-Experimente, bei denen du den laufenden Zustand zurückrollen willst. Riskant mit Docker (Container können in einem halbfertigen Zustand landen). |
+| **Produktion** | Nur Festplatte, unter Linux über fs-freeze | Ja | Ja | Nein (Kaltstart) | Das nutzen wir. Sicher mit Docker – Container starten nach der Wiederherstellung frisch. |
 
-The VM-creation steps in [03-create-vm.md](03-create-vm.md) set the default to **Production**. They also disable **automatic checkpoints** so you don't accumulate one-per-VM-start.
+Die Schritte zum Anlegen der VM in [03-create-vm.md](03-create-vm.md) stellen den Standard auf **Produktion**. Außerdem deaktivieren sie **automatische Prüfpunkte**, damit sich nicht bei jedem VM-Start ein neuer ansammelt.
 
-## Snapshot before risky work
+## Snapshot vor riskanter Arbeit
 
 ```powershell
 .\scripts\host\snapshot.ps1 -VMName ubuntu-sandbox -Note "before-claude-refactor"
 ```
 
-The script timestamps the name and sanitises the note, e.g. `ubuntu-sandbox-20260417-1532-before-claude-refactor`. (Notes containing `/`, spaces, or other special characters are converted to `-`.)
+Das Skript versieht den Namen mit einem Zeitstempel und bereinigt die Notiz, z. B. `ubuntu-sandbox-20260417-1532-before-claude-refactor`. (`/`, Leerzeichen und andere Sonderzeichen in der Notiz werden in `-` umgewandelt.)
 
-You can also run the equivalent by hand if you don't want to use the script:
+Wenn du das Skript nicht verwenden willst, geht es auch von Hand:
 
 ```powershell
 $VMName = "ubuntu-sandbox"
@@ -26,7 +26,7 @@ $stamp  = Get-Date -Format "yyyyMMdd-HHmm"
 Checkpoint-VM -Name $VMName -SnapshotName "$VMName-$stamp-$Note"
 ```
 
-## Restore
+## Wiederherstellen
 
 ```powershell
 Get-VMSnapshot -VMName ubuntu-sandbox | Sort-Object CreationTime -Descending | Format-Table Name,CreationTime
@@ -34,17 +34,17 @@ Restore-VMSnapshot -VMName ubuntu-sandbox -Name "<name>" -Confirm:$false
 Start-VM -Name ubuntu-sandbox
 ```
 
-## Cleanup discipline
+## Disziplin beim Aufräumen
 
-Each snapshot creates an `.avhdx` differencing disk that grows as you change files. A long chain wastes disk and slows I/O.
+Jeder Snapshot legt eine differenzierende Festplatte (`.avhdx`) an, die wächst, während du Dateien änderst. Eine lange Kette verschwendet Speicherplatz und bremst die I/O.
 
-- Periodically delete old snapshots: `Remove-VMSnapshot -VMName ubuntu-sandbox -Name "<old-name>"`.
-- Or nuke the whole tree: `Remove-VMSnapshot -VMName ubuntu-sandbox -IncludeAllChildSnapshots -Confirm:$false`.
-- Hyper-V auto-merges the AVHDX back into the parent VHDX; can take a while on large changes.
+- Alte Snapshots regelmäßig löschen: `Remove-VMSnapshot -VMName ubuntu-sandbox -Name "<alter-name>"`.
+- Oder den ganzen Baum entfernen: `Remove-VMSnapshot -VMName ubuntu-sandbox -IncludeAllChildSnapshots -Confirm:$false`.
+- Hyper-V führt die AVHDX automatisch in die übergeordnete VHDX zusammen; bei umfangreichen Änderungen kann das eine Weile dauern.
 
-## Periodic "golden export"
+## Regelmäßiger „Golden Export“
 
-Every few weeks, export a clean snapshot as a self-contained backup:
+Alle paar Wochen einen sauberen Stand als eigenständiges Backup exportieren:
 
 ```powershell
 Stop-VM -Name ubuntu-sandbox
@@ -52,8 +52,8 @@ Export-VM   -Name ubuntu-sandbox -Path D:\backups\
 Start-VM    -Name ubuntu-sandbox
 ```
 
-The export folder contains everything needed to `Import-VM` later, on this host or another. Move it to external storage if disaster-recovery matters to you.
+Der Exportordner enthält alles, was später für `Import-VM` nötig ist – auf diesem oder einem anderen Host. Verschiebe ihn auf einen externen Speicher, wenn dir Notfallwiederherstellung wichtig ist.
 
-## Don't rely on snapshots as your only backup
+## Snapshots nicht als einziges Backup betrachten
 
-Snapshots live in the same VHDX directory as the VM. A disk failure wipes all of them. Treat snapshots as "undo button for an afternoon" and exports / git pushes / cloud sync as your real backups.
+Snapshots liegen im selben VHDX-Verzeichnis wie die VM. Ein Festplattenausfall löscht sie alle. Betrachte Snapshots als „Rückgängig-Knopf für einen Nachmittag“ und Exporte / Git-Pushes / Cloud-Synchronisierung als deine echten Backups.

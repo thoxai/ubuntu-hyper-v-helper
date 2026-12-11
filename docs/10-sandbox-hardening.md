@@ -1,65 +1,65 @@
-# 10 — Sandbox hardening
+# 10 — Sandbox-Härtung
 
-The whole reason this VM exists. Goal: even if Claude Code with `--dangerously-skip-permissions` goes off the rails, the blast radius stays inside the VM.
+Der eigentliche Grund, warum es diese VM gibt. Ziel: Selbst wenn Claude Code mit `--dangerously-skip-permissions` völlig aus dem Ruder läuft, bleibt der Schaden auf die VM beschränkt.
 
-## Threat model
+## Bedrohungsmodell
 
-- **Untrusted:** the agent running inside the VM.
-- **Trusted (more than the agent):** the Windows host, other devices on your home LAN, the internet.
-- **In scope:** the agent destroys or leaks files inside the VM.
-- **Out of scope (we want to make it impossible):** the agent reads anything on the Windows host, uses your host's GitHub auth, your host's cloud creds, your host's browser cookies, or your real SSH keys.
+- **Nicht vertrauenswürdig:** der Agent, der in der VM läuft.
+- **Vertrauenswürdig (mehr als der Agent):** der Windows-Host, andere Geräte in deinem Heimnetz, das Internet.
+- **Im Rahmen:** Der Agent zerstört Dateien in der VM oder lässt sie nach außen gelangen.
+- **Außerhalb des Rahmens (soll unmöglich sein):** Der Agent liest irgendetwas auf dem Windows-Host, nutzt die GitHub-Anmeldung deines Hosts, die Cloud-Zugangsdaten deines Hosts, die Browser-Cookies deines Hosts oder deine echten SSH-Schlüssel.
 
-The defenses are:
+Die Schutzmaßnahmen sind:
 
-1. **Host ↔ VM isolation** — the agent cannot see or modify anything on the Windows side (rules below).
-2. **No host-equivalent credentials inside the VM** — even if the agent wants to exfiltrate, there's nothing worth taking.
-3. **Snapshots** — a bad run is reversible on the host side in seconds.
+1. **Isolation zwischen Host und VM** – der Agent kann auf der Windows-Seite nichts sehen oder verändern (Regeln siehe unten).
+2. **Keine hostgleichwertigen Zugangsdaten in der VM** – selbst wenn der Agent Daten abziehen will, gibt es nichts Lohnendes.
+3. **Snapshots** – ein missglückter Lauf lässt sich auf dem Host in Sekunden rückgängig machen.
 
-## What's explicitly *not* a defense
+## Was ausdrücklich *keine* Schutzmaßnahme ist
 
-- **No guest-side firewall allowlisting.** The VM is meant to be fully reachable on your LAN (SSH, RDP, and every dev-server port an application happens to bind). Ubuntu ships `ufw` inactive by default and we leave it that way. If you decide a particular run is risky enough that the agent shouldn't reach the internet, disconnect the VM's vSwitch in Hyper-V Manager — that's a cleaner, more honest kill-switch than a port/protocol allowlist that's both easy to work around and annoying for day-to-day development.
-- **No LAN segmentation in this repo.** Because the VM lives on your home LAN, it can in principle reach your router admin page, NAS, IoT devices, etc. If that matters to you, segment at the router (VLAN / guest network) and put the Windows host on the segregated side. That's a one-time network change, not something this repo scripts.
+- **Keine Allowlist per Gast-Firewall.** Die VM soll in deinem LAN vollständig erreichbar sein (SSH, RDP und jeder Port eines Entwicklungsservers, an den sich eine Anwendung gerade bindet). Ubuntu liefert `ufw` standardmäßig inaktiv aus, und dabei bleibt es. Hältst du einen bestimmten Lauf für so riskant, dass der Agent nicht ins Internet soll, trenne den vSwitch der VM im Hyper-V-Manager – das ist ein saubererer und ehrlicherer Notausschalter als eine Port-/Protokoll-Allowlist, die sich leicht umgehen lässt und im Entwicklungsalltag nervt.
+- **Keine LAN-Segmentierung in diesem Repo.** Weil die VM in deinem Heimnetz hängt, kann sie grundsätzlich die Verwaltungsseite deines Routers, dein NAS, IoT-Geräte usw. erreichen. Ist dir das wichtig, segmentiere am Router (VLAN / Gastnetz) und stelle den Windows-Host auf die abgetrennte Seite. Das ist eine einmalige Netzwerkänderung, nichts, was dieses Repo per Skript erledigt.
 
-## Host ↔ VM separation rules
+## Regeln für die Trennung von Host und VM
 
-- ❌ **Don't enable Hyper-V Shared Drives** (the integration option that mounts host folders into the guest).
-- ❌ **Don't enable the "Guest services" integration service** (Hyper-V Manager → VM → Settings → Management → Integration Services). It's the host→guest file-copy channel behind `Copy-VMFile` / `hv_fcopy_daemon`; same isolation-leak class as Shared Drives. With it off, `hv-fcopy-daemon.service` stays `inactive` by design.
-- ❌ **Don't tick "Drives"** in the Enhanced Session "Local Resources" dialog. (Default off in our setup; double-check.)
-- ❌ **Don't share clipboard** in long unattended runs. For ad-hoc sessions, treat clipboard as one-way (host → VM only when needed) and never paste secrets through it.
-- ❌ **Don't put your real `~/.ssh`, `~/.aws`, `~/.config/gcloud`, browser cookies, password-manager exports, or `.env` files into the VM.** Treat the VM as a fresh user identity.
+- ❌ **Keine freigegebenen Laufwerke in Hyper-V aktivieren** (die Integrationsoption, die Host-Ordner im Gast einbindet).
+- ❌ **Den Integrationsdienst „Gastdienste“ nicht aktivieren** (Hyper-V-Manager → VM → Einstellungen → Verwaltung → Integrationsdienste). Er ist der Dateikopierkanal vom Host zum Gast hinter `Copy-VMFile` / `hv_fcopy_daemon` und gehört zur selben Klasse von Isolationslecks wie freigegebene Laufwerke. Ist er aus, bleibt `hv-fcopy-daemon.service` planmäßig `inactive`.
+- ❌ **„Laufwerke“ im Dialog „Lokale Ressourcen“ der erweiterten Sitzung nicht anhaken.** (In unserem Aufbau standardmäßig aus; zur Sicherheit nachprüfen.)
+- ❌ **Die Zwischenablage bei langen unbeaufsichtigten Läufen nicht teilen.** Bei spontanen Sitzungen die Zwischenablage als Einbahnstraße behandeln (nur bei Bedarf vom Host in die VM) und niemals Geheimnisse darüber einfügen.
+- ❌ **Kein echtes `~/.ssh`, `~/.aws`, `~/.config/gcloud`, keine Browser-Cookies, keine Exporte aus dem Passwortmanager und keine `.env`-Dateien in die VM übertragen.** Die VM als frische Benutzeridentität behandeln.
 
-## Identity isolation
+## Isolation der Identität
 
-The one rule: nothing whose blast radius extends beyond the VM belongs in the VM.
+Die eine Regel: Nichts, dessen Schadensradius über die VM hinausreicht, gehört in die VM.
 
-- **Git / GitHub:** use a per-VM credential — either an ed25519 SSH key generated inside the VM, or the GitHub CLI's device-code login flow (`gh auth login -w`), which stores a per-VM OAuth token you can revoke independently. Don't paste your personal SSH key or your host's `gh` token into the VM.
-- **NPM / PyPI / cargo:** anonymous read-only is fine for installs. If you need publish rights, use a scoped, single-package token.
-- **Cloud creds:** if a task genuinely needs them, generate a *fine-grained, scoped, short-lived* token for the specific job, paste it as an env var, and revoke it when done.
-- **Docker Hub:** if you need to push, use a personal access token scoped to the specific repo.
-- **Anthropic API key:** use a *separate* sandbox API key (see [13-claude-code-in-the-vm.md](13-claude-code-in-the-vm.md)). The "no real credentials in the VM" rule is really "no credentials whose blast radius extends beyond the sandbox" — a sandbox-scoped API key is the exception that proves the rule.
+- **Git / GitHub:** eine eigene Anmeldung pro VM verwenden – entweder einen in der VM erzeugten ed25519-SSH-Schlüssel oder die Gerätecode-Anmeldung der GitHub CLI (`gh auth login -w`), die ein OAuth-Token pro VM speichert, das du unabhängig widerrufen kannst. Weder deinen persönlichen SSH-Schlüssel noch das `gh`-Token deines Hosts in die VM kopieren.
+- **NPM / PyPI / cargo:** Für Installationen genügt anonymer Lesezugriff. Brauchst du Veröffentlichungsrechte, ein auf ein einzelnes Paket beschränktes Token verwenden.
+- **Cloud-Zugangsdaten:** Braucht eine Aufgabe sie wirklich, für genau diese Aufgabe ein *fein granuliertes, eingeschränktes, kurzlebiges* Token erzeugen, als Umgebungsvariable setzen und danach widerrufen.
+- **Docker Hub:** Musst du Images hochladen, ein persönliches Zugriffstoken verwenden, das auf das betreffende Repository beschränkt ist.
+- **Anthropic-API-Schlüssel:** einen *separaten* Sandbox-API-Schlüssel verwenden (siehe [13-claude-code-in-the-vm.md](13-claude-code-in-the-vm.md)). Die Regel „keine echten Zugangsdaten in der VM“ bedeutet eigentlich „keine Zugangsdaten, deren Schadensradius über die Sandbox hinausreicht“ – ein auf die Sandbox beschränkter API-Schlüssel ist die Ausnahme, die die Regel bestätigt.
 
-## Host firewall (Windows side)
+## Host-Firewall (Windows-Seite)
 
-You don't need any host firewall tweaks for VM-to-host blocking — the VM is a regular LAN device, and Windows Firewall governs it the same way it governs every other LAN device. Two sanity checks worth doing once:
+Um die VM vom Host abzuschirmen, brauchst du keine Anpassungen an der Host-Firewall – die VM ist ein normales Gerät im LAN, und die Windows-Firewall behandelt sie genauso wie jedes andere Gerät im LAN. Zwei Prüfungen lohnen sich einmalig:
 
-1. **Set the network profile to Private** for your LAN connection (`Get-NetConnectionProfile`). Public is locked down enough that it will block things you actually want (e.g. ICMP, mDNS).
-2. **Don't run dev servers on the Windows host bound to `0.0.0.0`** — bind to `127.0.0.1` so only the host can reach them. This keeps the VM from reaching host-local services by accident (or on purpose).
+1. **Das Netzwerkprofil der LAN-Verbindung auf „Privat“ setzen** (`Get-NetConnectionProfile`). „Öffentlich“ ist so restriktiv, dass es Dinge blockiert, die du eigentlich willst (z. B. ICMP, mDNS).
+2. **Auf dem Windows-Host keine Entwicklungsserver an `0.0.0.0` binden** – stattdessen an `127.0.0.1`, damit nur der Host sie erreicht. So kann die VM nicht versehentlich (oder absichtlich) auf hostlokale Dienste zugreifen.
 
-## Snapshot before each long unattended run
+## Snapshot vor jedem langen unbeaufsichtigten Lauf
 
 ```powershell
 .\scripts\host\snapshot.ps1 -VMName ubuntu-sandbox -Note "before-claude-task-FOO"
 ```
 
-Restore later with `Restore-VMSnapshot -VMName ubuntu-sandbox -Name <name> -Confirm:$false`. Pair with **git commits inside the VM** so rollbacks don't lose work you wanted to keep. See [11-checkpoints-backup.md](11-checkpoints-backup.md).
+Später wiederherstellen mit `Restore-VMSnapshot -VMName ubuntu-sandbox -Name <name> -Confirm:$false`. Mit **Git-Commits in der VM** kombinieren, damit ein Zurücksetzen keine Arbeit verliert, die du behalten wolltest. Siehe [11-checkpoints-backup.md](11-checkpoints-backup.md).
 
-## Clipboard hygiene checklist
+## Checkliste zur Hygiene der Zwischenablage
 
-- After pasting any token: `echo -n '' | xclip -selection clipboard` (or close & reopen the terminal).
-- Don't keep `.env` files visible in the editor for longer than needed.
-- Don't `cat` secret files in a terminal — they'll sit in scrollback and tmux buffers.
+- Nach dem Einfügen eines Tokens: `echo -n '' | xclip -selection clipboard` (oder das Terminal schließen und neu öffnen).
+- `.env`-Dateien nicht länger als nötig im Editor geöffnet lassen.
+- Geheime Dateien nicht im Terminal mit `cat` ausgeben – sie bleiben im Scrollback und in den tmux-Puffern stehen.
 
-## When you're really done with the VM
+## Wenn du mit der VM wirklich fertig bist
 
-- Pause and export a clean snapshot (`Export-VM -Name ubuntu-sandbox -Path D:\backups\`) as your "golden image".
-- For everyday work, you can throw away the running VM and restore the snapshot — gives you a known-clean base for the next agent task.
+- Die VM anhalten und einen sauberen Stand exportieren (`Export-VM -Name ubuntu-sandbox -Path D:\backups\`) – das ist dein „Golden Image“.
+- Im Alltag kannst du die laufende VM verwerfen und den Snapshot wiederherstellen – so hast du für die nächste Agenten-Aufgabe eine bekannt saubere Basis.

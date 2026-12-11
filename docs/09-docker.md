@@ -1,37 +1,37 @@
-# 09 — Docker (no nested virtualization required)
+# 09 — Docker (ohne verschachtelte Virtualisierung)
 
-Run [`scripts/guest/03-install-docker.sh`](../scripts/guest/03-install-docker.sh). It installs Docker CE from the **official Docker apt repo**, not the snap, and not Docker Desktop.
+[`scripts/guest/03-install-docker.sh`](../scripts/guest/03-install-docker.sh) ausführen. Es installiert Docker CE aus dem **offiziellen apt-Repository von Docker** – nicht das Snap-Paket und nicht Docker Desktop.
 
-## Why not Docker Desktop?
+## Warum nicht Docker Desktop?
 
-Docker Desktop on Linux runs Docker inside its own VM via KVM/QEMU — that would require **nested virtualization** in our Hyper-V VM, which we deliberately disabled (see [01-architecture-decisions.md](01-architecture-decisions.md)). Docker CE (also called Docker Engine) runs natively using cgroups + namespaces, no hypervisor needed.
+Docker Desktop unter Linux betreibt Docker in einer eigenen VM über KVM/QEMU – dafür bräuchte unsere Hyper-V-VM **verschachtelte Virtualisierung**, die wir bewusst deaktiviert haben (siehe [01-architecture-decisions.md](01-architecture-decisions.md)). Docker CE (auch Docker Engine genannt) läuft nativ mit cgroups und Namespaces, ganz ohne Hypervisor.
 
-## What the script does
+## Was das Skript tut
 
-1. Adds Docker's apt signing key to `/etc/apt/keyrings/docker.asc`.
-2. Adds the Docker `noble` repo (Ubuntu 24.04's codename) to `/etc/apt/sources.list.d/docker.list`.
-3. Installs `docker-ce`, `docker-ce-cli`, `containerd.io`, `docker-buildx-plugin`, `docker-compose-plugin`.
-4. Adds your user to the `docker` group.
-5. Verifies with `docker run --rm hello-world`.
+1. Legt den apt-Signaturschlüssel von Docker unter `/etc/apt/keyrings/docker.asc` ab.
+2. Trägt das Docker-Repository für `noble` (Codename von Ubuntu 24.04) in `/etc/apt/sources.list.d/docker.list` ein.
+3. Installiert `docker-ce`, `docker-ce-cli`, `containerd.io`, `docker-buildx-plugin`, `docker-compose-plugin`.
+4. Fügt deinen Benutzer der Gruppe `docker` hinzu.
+5. Prüft die Installation mit `docker run --rm hello-world`.
 
-You'll need to **log out and back in** (or `newgrp docker`) for the group membership to take effect for your shell.
+Damit die Gruppenmitgliedschaft in deiner Shell greift, musst du dich **ab- und wieder anmelden** (oder `newgrp docker` ausführen).
 
-## Storage notes
+## Hinweise zum Speicher
 
-- Docker stores images and volumes under `/var/lib/docker`, which lives on the VM's root VHDX. The dynamic 200 GB VHDX grows as needed.
-- If you find Docker eating most of the disk: `docker system prune -a --volumes` to nuke unused images and volumes. (Be careful — this drops *everything* not currently in use.)
+- Docker legt Images und Volumes unter `/var/lib/docker` ab, das auf der Root-VHDX der VM liegt. Die dynamische 200-GB-VHDX wächst nach Bedarf.
+- Belegt Docker den Großteil der Festplatte: Mit `docker system prune -a --volumes` ungenutzte Images und Volumes entfernen. (Vorsicht – das löscht *alles*, was gerade nicht verwendet wird.)
 
-## Watch out for the snap version
+## Achtung bei der Snap-Version
 
-If you ever ran `sudo snap install docker`, the snap version puts data in `/var/snap/docker/common/var-lib-docker/` and conflicts with the apt version. Remove with `sudo snap remove docker` *before* running the install script. (The install script also detects this and refuses to run if it finds the snap version installed.)
+Falls du jemals `sudo snap install docker` ausgeführt hast: Die Snap-Version legt ihre Daten unter `/var/snap/docker/common/var-lib-docker/` ab und kollidiert mit der apt-Version. Entferne sie mit `sudo snap remove docker`, *bevor* du das Installationsskript ausführst. (Das Skript erkennt das auch selbst und bricht ab, wenn es die Snap-Version findet.)
 
-## Buildx & multi-arch
+## Buildx & Multi-Arch
 
-The script installs `docker-buildx-plugin`, so `docker buildx build --platform linux/amd64,linux/arm64` works out of the box. Useful if Claude Code is building images for deployment to ARM hosts.
+Das Skript installiert `docker-buildx-plugin`, daher funktioniert `docker buildx build --platform linux/amd64,linux/arm64` direkt. Praktisch, wenn Claude Code Images für den Einsatz auf ARM-Hosts baut.
 
-## Reaching containerized apps from your LAN
+## Containerisierte Apps aus dem LAN erreichen
 
-A web app running on `0.0.0.0:3000` inside a container in the VM is reachable from any device on your LAN:
+Eine Web-App, die in einem Container in der VM auf `0.0.0.0:3000` läuft, ist von jedem Gerät in deinem LAN erreichbar:
 
-- **Direct on the LAN:** `http://<vm-ip>:3000`. The VM is a normal LAN device, so any other machine on your home network can hit container ports directly.
-- **From VS Code Remote-SSH:** auto-forwarded to `localhost:3000` on your client (see [08-vscode-remote.md](08-vscode-remote.md)). Useful when you're working on a webapp and want it to appear on your local browser.
+- **Direkt im LAN:** `http://<vm-ip>:3000`. Die VM ist ein normales Gerät im LAN, also kann jeder andere Rechner im Heimnetz Container-Ports direkt ansprechen.
+- **Über VS Code Remote-SSH:** automatisch auf `localhost:3000` deines Clients weitergeleitet (siehe [08-vscode-remote.md](08-vscode-remote.md)). Praktisch, wenn du an einer Web-App arbeitest und sie im lokalen Browser sehen willst.

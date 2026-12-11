@@ -1,36 +1,36 @@
-# 01 — Architecture decisions
+# 01 — Architekturentscheidungen
 
-These are the design choices the rest of this repo assumes.
+Von diesen Designentscheidungen geht der Rest des Repos aus.
 
-| Area | Choice | Why |
+| Bereich | Entscheidung | Begründung |
 |---|---|---|
-| VM Generation | **Generation 2** | UEFI, faster boot, modern devices, required for Enhanced Session Mode hardware sockets. |
-| Secure Boot template | **Microsoft UEFI Certificate Authority** | Gen 2's default ("Microsoft Windows") rejects the Ubuntu shim. |
-| Memory | **Static / fixed** (12 GB), Dynamic Memory **off** | Predictable for Docker. Dynamic Memory's balloon can OOM containers and confuses Linux memory accounting. |
-| Nested virtualization | **Off** | Linux Docker Engine uses cgroups + namespaces, not a hypervisor. Only needed for Docker *Desktop*, WSL2-in-VM, or KVM. Leaving it off keeps Dynamic Memory and snapshotting flexible. |
-| Disk | **Dynamic VHDX**, 1 MB block size, 200 GB | Best ext4 efficiency on dynamic VHDX (Microsoft's published guidance). |
-| Filesystem | **ext4** with `-G 4096` group count | Microsoft's published efficiency tweak for dynamic VHDX. |
-| I/O scheduler | **none** (blk-mq) | Hand scheduling to the host hypervisor. |
-| Network switch | **External Switch on the host's wired NIC** | Host is on wired Ethernet to the home router, so the External Switch bridges cleanly (the WiFi-MAC restriction that breaks External Switch on WiFi hosts doesn't apply here). The VM gets DHCP from the router and is reachable on the LAN at its own IP. No NAT / port-forward / virtual-router setup needed. |
-| Remote console | **Enhanced Session Mode via xrdp + hv_sock**, TigerVNC backend | Best perf as of 2025/2026 (the Xorg backend regressed in Feb 2025). |
-| Remote dev IDE | **VS Code Remote-SSH** | Works over the same SSH path; auto-installs vscode-server in the VM; Ubuntu 24.04's glibc 2.39 is well above the 2.28 floor. |
-| Checkpoints | **Production checkpoints**, automatic checkpoints **disabled** | App-consistent via Linux fs-freeze; auto-checkpoints eat disk and can confuse Docker volume state. |
-| Docker | **Docker CE / Engine** from the official apt repo | No nested virt needed; runs at near-native speed. |
-| Guest firewall | **`ufw` left inactive** (Ubuntu default) | The VM must be LAN-reachable on every port an application binds (SSH, RDP, dev servers on arbitrary ports). Outbound filtering by port/protocol doesn't match the agent-isolation threat model — if you want an internet kill-switch, disconnect the VM's vSwitch in Hyper-V Manager. See [10-sandbox-hardening.md](10-sandbox-hardening.md). |
+| VM-Generation | **Generation 2** | UEFI, schnellerer Start, moderne Geräte; Voraussetzung für die Hardware-Sockets des erweiterten Sitzungsmodus. |
+| Secure-Boot-Vorlage | **Microsoft UEFI Certificate Authority** | Die Standardvorlage von Gen 2 („Microsoft Windows“) weist den Ubuntu-Shim ab. |
+| Arbeitsspeicher | **Statisch / fest** (12 GB), dynamischer Arbeitsspeicher **aus** | Planbar für Docker. Das Ballooning des dynamischen Arbeitsspeichers kann Container per OOM beenden und bringt die Speicherabrechnung von Linux durcheinander. |
+| Verschachtelte Virtualisierung | **Aus** | Die Linux-Docker-Engine nutzt cgroups und Namespaces, keinen Hypervisor. Nur nötig für Docker *Desktop*, WSL2 in der VM oder KVM. Bleibt sie aus, bleiben dynamischer Arbeitsspeicher und Snapshots flexibel. |
+| Festplatte | **Dynamische VHDX**, 1 MB Blockgröße, 200 GB | Beste ext4-Effizienz auf dynamischen VHDX (laut veröffentlichter Empfehlung von Microsoft). |
+| Dateisystem | **ext4** mit Gruppenanzahl `-G 4096` | Von Microsoft veröffentlichte Effizienzoptimierung für dynamische VHDX. |
+| I/O-Scheduler | **none** (blk-mq) | Die Planung übernimmt der Hypervisor des Hosts. |
+| Netzwerk-Switch | **Externer Switch auf der kabelgebundenen Netzwerkkarte des Hosts** | Der Host hängt per Kabel am Heimrouter, daher funktioniert die Bridge des externen Switches sauber (die WLAN-MAC-Einschränkung, die externe Switches auf WLAN-Hosts lahmlegt, greift hier nicht). Die VM bezieht DHCP vom Router und ist im LAN unter eigener IP erreichbar. Kein NAT, keine Portweiterleitung, kein virtueller Router nötig. |
+| Remotekonsole | **Erweiterter Sitzungsmodus über xrdp + hv_sock**, TigerVNC-Backend | Beste Leistung Stand 2025/2026 (das Xorg-Backend hat seit Februar 2025 eine Regression). |
+| IDE für die Remote-Entwicklung | **VS Code Remote-SSH** | Läuft über denselben SSH-Weg; installiert vscode-server automatisch in der VM; glibc 2.39 von Ubuntu 24.04 liegt deutlich über der Mindestversion 2.28. |
+| Prüfpunkte | **Produktionsprüfpunkte**, automatische Prüfpunkte **deaktiviert** | Anwendungskonsistent über das fs-freeze von Linux; automatische Prüfpunkte fressen Speicherplatz und können den Zustand von Docker-Volumes durcheinanderbringen. |
+| Docker | **Docker CE / Engine** aus dem offiziellen apt-Repository | Keine verschachtelte Virtualisierung nötig; läuft nahezu mit nativer Geschwindigkeit. |
+| Gast-Firewall | **`ufw` bleibt inaktiv** (Ubuntu-Standard) | Die VM muss im LAN auf jedem Port erreichbar sein, an den sich eine Anwendung bindet (SSH, RDP, Entwicklungsserver auf beliebigen Ports). Ausgehende Filterung nach Port/Protokoll passt nicht zum Bedrohungsmodell der Agenten-Isolation – wer einen Internet-Notausschalter möchte, trennt den vSwitch der VM im Hyper-V-Manager. Siehe [10-sandbox-hardening.md](10-sandbox-hardening.md). |
 
-## Why nested virtualization is left off
+## Warum die verschachtelte Virtualisierung aus bleibt
 
-Nested virtualization is over-prescribed in random blog posts. You only need it if a guest-side hypervisor will run. Docker Engine on Linux is not a hypervisor — it's just isolated processes. Skipping nested virt keeps Dynamic Memory and runtime memory resize on the table, and avoids the "VM must be off to change memory" trap.
+Verschachtelte Virtualisierung wird in zahllosen Blogbeiträgen unnötig empfohlen. Gebraucht wird sie nur, wenn im Gast ein Hypervisor laufen soll. Die Docker-Engine unter Linux ist kein Hypervisor – sie besteht lediglich aus isolierten Prozessen. Ohne verschachtelte Virtualisierung bleiben dynamischer Arbeitsspeicher und Größenänderungen zur Laufzeit möglich, und man vermeidet die Falle „Zum Ändern des Arbeitsspeichers muss die VM ausgeschaltet sein“.
 
-## Reference values
+## Referenzwerte
 
-| Variable | Default | Used by |
+| Variable | Standardwert | Verwendet in |
 |---|---|---|
-| VM name | `ubuntu-sandbox` | docs and `snapshot.ps1` |
-| Memory | `12 GB` static | manual VM creation in Hyper-V Manager |
-| vCPUs | `4` | manual VM creation |
-| Disk | `200 GB` dynamic VHDX, 1 MB block | manual VM creation |
-| Switch | `External-Wired` (External, bound to host's wired NIC) | manual creation in Hyper-V Manager |
-| VM LAN IP | DHCP from your home router (reserve in router for stability) | NetworkManager (auto) |
+| VM-Name | `ubuntu-sandbox` | Dokumentation und `snapshot.ps1` |
+| Arbeitsspeicher | `12 GB` statisch | manuelles Anlegen der VM im Hyper-V-Manager |
+| vCPUs | `4` | manuelles Anlegen der VM |
+| Festplatte | `200 GB` dynamische VHDX, 1 MB Blockgröße | manuelles Anlegen der VM |
+| Switch | `External-Wired` (extern, an die kabelgebundene Netzwerkkarte des Hosts gebunden) | manuelles Anlegen im Hyper-V-Manager |
+| LAN-IP der VM | DHCP vom Heimrouter (für Stabilität im Router reservieren) | NetworkManager (automatisch) |
 
-If you change any of these, also update [03-create-vm.md](03-create-vm.md) and [05-networking.md](05-networking.md) so the docs stay accurate.
+Wenn du einen dieser Werte änderst, passe auch [03-create-vm.md](03-create-vm.md) und [05-networking.md](05-networking.md) an, damit die Dokumentation stimmt.

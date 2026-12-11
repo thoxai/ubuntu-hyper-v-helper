@@ -1,56 +1,56 @@
 #!/usr/bin/env bash
-# Install xrdp for Hyper-V Enhanced Session Mode, switching the backend from
-# Xorg (which regressed in Feb 2025) to TigerVNC.
-# Configures the hv_sock listener so vmconnect's "Enhanced Session" works.
+# xrdp für den erweiterten Sitzungsmodus von Hyper-V installieren und dabei das Backend
+# von Xorg (seit Februar 2025 mit Regression) auf TigerVNC umstellen.
+# Konfiguriert den hv_sock-Listener, damit die "Erweiterte Sitzung" von vmconnect funktioniert.
 # Idempotent.
 
 set -euo pipefail
 
 if [[ $EUID -eq 0 ]]; then
-    echo "Run as your normal user, not root. The script uses sudo where needed." >&2
+    echo "Bitte mit dem normalen Benutzerkonto ausführen, nicht als root. Das Skript verwendet sudo, wo nötig." >&2
     exit 1
 fi
 
-echo "==> Installing xrdp + TigerVNC backend"
+echo "==> xrdp + TigerVNC-Backend installieren"
 sudo apt-get update
 sudo apt-get install -y xrdp tigervnc-standalone-server tigervnc-xorg-extension
 
-echo "==> Backing up existing xrdp configs (.bak)"
+echo "==> Vorhandene xrdp-Konfigurationen sichern (.bak)"
 for f in /etc/xrdp/xrdp.ini /etc/xrdp/sesman.ini; do
     if [[ -f "$f" && ! -f "${f}.bak" ]]; then
         sudo cp -p "$f" "${f}.bak"
     fi
 done
 
-echo "==> Adding hv_sock listener to xrdp.ini (so Enhanced Session Mode works)"
+echo "==> hv_sock-Listener in xrdp.ini ergänzen (damit der erweiterte Sitzungsmodus funktioniert)"
 if ! grep -q 'vsock://' /etc/xrdp/xrdp.ini; then
     sudo sed -i 's|^port=3389$|port=3389 vsock://-1:3389|' /etc/xrdp/xrdp.ini
 fi
 
-echo "==> Removing the [Xorg] session entry from xrdp.ini (the Feb-2025-regressed backend)"
-# Strip the [Xorg] block (and its trailing blank line) from xrdp.ini if present.
+echo "==> Sitzungseintrag [Xorg] aus xrdp.ini entfernen (das seit Februar 2025 fehlerhafte Backend)"
+# Den Block [Xorg] (samt nachfolgender Leerzeile) aus xrdp.ini entfernen, falls vorhanden.
 sudo python3 - <<'PY'
 import re, pathlib
 p = pathlib.Path('/etc/xrdp/xrdp.ini')
 text = p.read_text()
-# Remove a [Xorg] ... block that ends just before the next [section] or EOF.
+# Einen Block [Xorg] ... entfernen, der direkt vor dem nächsten [Abschnitt] oder am Dateiende endet.
 new = re.sub(r'(?ms)^\[Xorg\].*?(?=^\[|\Z)', '', text)
 if new != text:
     p.write_text(new)
-    print("  removed [Xorg] block")
+    print("  Block [Xorg] entfernt")
 else:
-    print("  [Xorg] block already absent")
+    print("  Block [Xorg] bereits nicht vorhanden")
 PY
 
-echo "==> Tuning [Xvnc] (TigerVNC) parameters in sesman.ini for usable framerate"
+echo "==> Parameter für [Xvnc] (TigerVNC) in sesman.ini für eine brauchbare Bildrate anpassen"
 sudo python3 - <<'PY'
 import re, pathlib
 p = pathlib.Path('/etc/xrdp/sesman.ini')
 text = p.read_text()
-# Find the [Xvnc] section and ensure our tuning params are present.
+# Den Abschnitt [Xvnc] suchen und sicherstellen, dass unsere Tuning-Parameter vorhanden sind.
 m = re.search(r'(?ms)^\[Xvnc\].*?(?=^\[|\Z)', text)
 if not m:
-    raise SystemExit("[Xvnc] section not found in sesman.ini -- aborting")
+    raise SystemExit("Abschnitt [Xvnc] in sesman.ini nicht gefunden -- Abbruch")
 section = m.group(0)
 extra_params = [
     "param=-CompareFB",
@@ -65,15 +65,15 @@ if to_add:
     section_new = section.rstrip() + "\n" + "\n".join(to_add) + "\n\n"
     text = text[:m.start()] + section_new + text[m.end():]
     p.write_text(text)
-    print(f"  added {len(to_add)} param line(s) to [Xvnc]")
+    print(f"  {len(to_add)} Parameterzeile(n) zu [Xvnc] hinzugefügt")
 else:
-    print("  [Xvnc] params already tuned")
+    print("  Parameter in [Xvnc] bereits angepasst")
 PY
 
-echo "==> Renaming Fuse mount (avoids 'thinclient_drives' weirdness)"
+echo "==> Fuse-Mount umbenennen (vermeidet Merkwürdigkeiten mit 'thinclient_drives')"
 sudo sed -i 's|^FuseMountName=thinclient_drives|FuseMountName=shared-drives|' /etc/xrdp/sesman.ini || true
 
-echo "==> Forcing GNOME (ubuntu) session via /etc/xrdp/startubuntu.sh"
+echo "==> GNOME-Sitzung (ubuntu) über /etc/xrdp/startubuntu.sh erzwingen"
 sudo tee /etc/xrdp/startubuntu.sh >/dev/null <<'EOF'
 #!/bin/sh
 export GNOME_SHELL_SESSION_MODE=ubuntu
@@ -83,7 +83,7 @@ EOF
 sudo chmod a+x /etc/xrdp/startubuntu.sh
 sudo sed -i 's|startwm|startubuntu|g' /etc/xrdp/sesman.ini
 
-echo "==> Installing PAM stanza so the GNOME keyring unlocks at xrdp login (no per-session prompt)"
+echo "==> PAM-Abschnitt installieren, damit der GNOME-Schlüsselbund bei der xrdp-Anmeldung entsperrt wird (keine Abfrage pro Sitzung)"
 sudo tee /etc/pam.d/xrdp-sesman >/dev/null <<'EOT'
 #%PAM-1.0
 auth     required  pam_env.so readenv=1
@@ -101,34 +101,34 @@ session    optional     pam_lastlog.so quiet
 -session optional  pam_kwallet5.so auto_start
 EOT
 
-echo "==> Blacklisting vmw_vsock_vmci_transport (avoids known login delay)"
+echo "==> vmw_vsock_vmci_transport auf die Blacklist setzen (vermeidet bekannte Anmeldeverzögerung)"
 echo "blacklist vmw_vsock_vmci_transport" | \
     sudo tee /etc/modprobe.d/blacklist-vmw_vsock_vmci_transport.conf >/dev/null
 
-echo "==> Pinning xrdp/xorgxrdp/tigervnc to avoid surprise regressions on apt upgrade"
+echo "==> xrdp/xorgxrdp/tigervnc fixieren, um überraschende Regressionen bei apt upgrade zu vermeiden"
 sudo apt-mark hold xrdp xorgxrdp tigervnc-standalone-server tigervnc-xorg-extension || true
 
-echo "==> Enabling and restarting xrdp"
+echo "==> xrdp aktivieren und neu starten"
 sudo systemctl enable --now xrdp
 sudo systemctl restart xrdp
 
 cat <<'EOM'
 
-xrdp configured with TigerVNC backend. Important next step:
+xrdp ist mit TigerVNC-Backend konfiguriert. Wichtiger nächster Schritt:
 
     sudo poweroff
 
-Then start the VM again from the host (don't just reboot). Hyper-V negotiates the
-hv_sock channel at boot, so a full power cycle is the cleanest way to enable
-Enhanced Session Mode.
+Danach die VM vom Host aus wieder starten (nicht nur neu starten). Hyper-V handelt den
+hv_sock-Kanal beim Start aus; ein vollständiges Aus- und Einschalten ist daher der sauberste
+Weg, den erweiterten Sitzungsmodus zu aktivieren.
 
-Once back up:
-  - From the host:  Hyper-V Manager -> Connect -> click "Enhanced Session" in toolbar.
-  - From LAN:       mstsc / Microsoft Remote Desktop / Remmina to <vm-LAN-ip>:3389
+Sobald sie wieder läuft:
+  - Vom Host:   Hyper-V-Manager -> Verbinden -> in der Symbolleiste auf "Erweiterte Sitzung" klicken.
+  - Aus dem LAN: mstsc / Microsoft Remote Desktop / Remmina auf <LAN-IP-der-VM>:3389
 
-For sandbox use:
-  - In vmconnect "Show Options -> Local Resources", UNCHECK Drives.
-  - To disable RDP-side drive/clipboard redirection completely:
+Für den Sandbox-Einsatz:
+  - In vmconnect unter "Optionen einblenden -> Lokale Ressourcen" die Laufwerke ABWÄHLEN.
+  - Um Laufwerks-/Zwischenablage-Umleitung auf RDP-Seite komplett zu deaktivieren:
         sudo sed -i 's/^allow_channels=true/allow_channels=false/' /etc/xrdp/xrdp.ini
         sudo systemctl restart xrdp
 EOM

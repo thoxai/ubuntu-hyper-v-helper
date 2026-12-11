@@ -1,68 +1,68 @@
-# 05 — Networking: External Switch on the host's wired NIC
+# 05 — Netzwerk: externer Switch auf der kabelgebundenen Netzwerkkarte des Hosts
 
-Goal: the VM appears as a regular device on your home LAN with its own router-issued IP. Reachable from any other machine in the house with `ssh user@<vm-ip>`. No NAT, no port forwarding, no virtual-router setup.
+Ziel: Die VM erscheint als normales Gerät in deinem Heimnetz und hat eine eigene, vom Router vergebene IP-Adresse. Von jedem anderen Rechner im Haus ist sie mit `ssh benutzer@<vm-ip>` erreichbar. Kein NAT, keine Portweiterleitung, kein virtueller Router.
 
-## How the External Switch works
+## So funktioniert der externe Switch
 
-Hyper-V's External vSwitch bridges the VM's virtual NIC onto your physical Ethernet. Your home router sees the VM as another device on the LAN and hands it a DHCP address. From every other machine on the LAN, the VM is just an IP.
+Der externe vSwitch von Hyper-V verbindet die virtuelle Netzwerkkarte der VM per Bridge mit deinem physischen Ethernet. Dein Heimrouter sieht die VM als weiteres Gerät im LAN und vergibt ihr per DHCP eine Adresse. Für alle anderen Rechner im LAN ist die VM einfach eine IP-Adresse.
 
-This works cleanly because the bridged adapter on the host is **wired Ethernet**. The infamous "WiFi blocks bridged MACs" trap that breaks External Switch on WiFi hosts doesn't apply.
+Das klappt reibungslos, weil der überbrückte Adapter auf dem Host **kabelgebundenes Ethernet** ist. Die berüchtigte Falle „WLAN blockiert überbrückte MAC-Adressen“, an der externe Switches auf WLAN-Hosts scheitern, greift hier nicht.
 
-## A. Create the External Switch (Hyper-V Manager)
+## A. Externen Switch anlegen (Hyper-V-Manager)
 
-1. Hyper-V Manager → right pane: **Virtual Switch Manager…**
-2. **New virtual network switch** → select **External** → **Create Virtual Switch**.
+1. Hyper-V-Manager → rechter Bereich: **Manager für virtuelle Switches…**
+2. **Neuer virtueller Netzwerkswitch** → **Extern** wählen → **Virtuellen Switch erstellen**.
 3. Name: `External-Wired`.
-4. Connection type: **External network** → pick your wired Ethernet adapter from the dropdown.
-5. Tick **Allow management operating system to share this network adapter** (so your host keeps its network).
+4. Verbindungstyp: **Externes Netzwerk** → im Auswahlmenü den kabelgebundenen Ethernet-Adapter wählen.
+5. **Gemeinsames Verwenden dieses Netzwerkadapters für das Verwaltungsbetriebssystem zulassen** anhaken (damit der Host sein Netzwerk behält).
 6. **OK**.
 
-Windows briefly drops the host's network (~1–2 s) while it rebinds the NIC. Don't do this from a machine you're remoted into.
+Windows trennt kurz (~1–2 s) die Netzwerkverbindung des Hosts, während die Netzwerkkarte neu gebunden wird. Nicht von einem Rechner aus erledigen, auf den du per Remotezugriff verbunden bist.
 
-## B. Attach the VM to the new switch
+## B. VM mit dem neuen Switch verbinden
 
-In Hyper-V Manager → right-click the VM → **Settings…** → **Network Adapter** → switch dropdown → **External-Wired** → **OK**.
+Im Hyper-V-Manager → Rechtsklick auf die VM → **Einstellungen…** → **Netzwerkkarte** → Auswahlmenü „Virtueller Switch“ → **External-Wired** → **OK**.
 
-(Alternatively, one-line PowerShell: `Get-VMNetworkAdapter -VMName ubuntu-sandbox | Connect-VMNetworkAdapter -SwitchName "External-Wired"`.)
+(Alternativ als PowerShell-Einzeiler: `Get-VMNetworkAdapter -VMName ubuntu-sandbox | Connect-VMNetworkAdapter -SwitchName "External-Wired"`.)
 
-## C. Inside the VM: pick up DHCP
+## C. In der VM: DHCP-Adresse beziehen
 
-NetworkManager handles this automatically once the adapter is up. After the VM finishes booting, check the IP with:
+Das erledigt NetworkManager automatisch, sobald der Adapter aktiv ist. Wenn die VM fertig gestartet ist, die IP-Adresse so prüfen:
 
 ```bash
 ip -4 addr show | awk '/inet /{print $2}'
 ```
 
-You should see something like `192.168.1.42/24` (whatever your home subnet is).
+Du solltest etwas wie `192.168.1.42/24` sehen (je nach deinem Heimnetz-Subnetz).
 
-## D. Make the IP stable
+## D. IP-Adresse stabil halten
 
-DHCP can re-assign on long uptimes. Pin the address so SSH configs and bookmarks don't break. **One** of:
+Bei langer Laufzeit kann DHCP die Adresse neu vergeben. Lege die Adresse fest, damit SSH-Konfigurationen und Lesezeichen nicht brechen. **Eine** der folgenden Varianten:
 
-- **DHCP reservation on your router** (recommended): find your router's admin page → DHCP / LAN settings → add a reservation for the VM's MAC. Get the MAC inside the VM with `ip link show | awk '/link\/ether/{print $2}'` (the one on the eth-style interface).
-- **Static IP in NetworkManager**: Settings → Network → wired adapter → ⚙ → IPv4 → Manual. Pick an IP **outside** your router's DHCP pool to avoid clashes. Set the gateway and DNS to your router's IP.
+- **DHCP-Reservierung im Router** (empfohlen): Auf der Verwaltungsseite des Routers → DHCP- bzw. LAN-Einstellungen → eine Reservierung für die MAC-Adresse der VM anlegen. Die MAC-Adresse erfährst du in der VM mit `ip link show | awk '/link\/ether/{print $2}'` (die der eth-artigen Schnittstelle).
+- **Statische IP in NetworkManager**: Einstellungen → Netzwerk → kabelgebundener Adapter → ⚙ → IPv4 → Manuell. Eine IP **außerhalb** des DHCP-Bereichs deines Routers wählen, um Konflikte zu vermeiden. Gateway und DNS auf die IP des Routers setzen.
 
-## E. Connect from any LAN device
+## E. Von jedem Gerät im LAN verbinden
 
 ```bash
-ssh youruser@<vm-ip>
+ssh deinbenutzer@<vm-ip>
 ```
 
-That's it. The same path works from your host, your WiFi laptop, your phone (Termius / iSH), etc. — anything on your home LAN.
+Das war's. Derselbe Weg funktioniert vom Host, vom WLAN-Laptop, vom Smartphone (Termius / iSH) usw. – von allem, was in deinem Heimnetz hängt.
 
-## F. Reaching apps served from inside the VM
+## F. Anwendungen erreichen, die in der VM laufen
 
-Any dev server or container port inside the VM is LAN-reachable at `http://<vm-ip>:<port>` (or whatever protocol it speaks) as long as two things are true:
+Jeder Entwicklungsserver und jeder Container-Port in der VM ist im LAN unter `http://<vm-ip>:<port>` (bzw. mit dem jeweiligen Protokoll) erreichbar, sofern zwei Bedingungen erfüllt sind:
 
-1. **The service is bound to `0.0.0.0`, not `127.0.0.1`.** Many dev servers default to loopback-only — you have to opt in to LAN exposure:
+1. **Der Dienst ist an `0.0.0.0` gebunden, nicht an `127.0.0.1`.** Viele Entwicklungsserver lauschen standardmäßig nur auf Loopback – die Freigabe ins LAN muss man ausdrücklich einschalten:
    - Next.js / Vite: `next dev -H 0.0.0.0` / `vite --host 0.0.0.0`.
-   - Node `http.createServer(...).listen(3000)` (no host arg) already binds `0.0.0.0`.
+   - Node `http.createServer(...).listen(3000)` (ohne Host-Argument) bindet bereits an `0.0.0.0`.
    - Python `http.server`: `python3 -m http.server 3000 --bind 0.0.0.0`.
-   - Docker: `-p 3000:3000` already publishes on `0.0.0.0` unless you specify `-p 127.0.0.1:3000:3000`.
-2. **Nothing else is blocking the port.** By design, the VM's `ufw` is inactive — there is no guest-side firewall to open holes in. If a port is listening on `0.0.0.0`, the LAN can reach it. This is deliberate (see [10-sandbox-hardening.md](10-sandbox-hardening.md)); if you want to firewall the VM, disconnect its vSwitch in Hyper-V Manager rather than fighting a port allowlist.
+   - Docker: `-p 3000:3000` veröffentlicht bereits auf `0.0.0.0`, sofern du nicht `-p 127.0.0.1:3000:3000` angibst.
+2. **Nichts anderes blockiert den Port.** `ufw` ist in der VM bewusst inaktiv – es gibt keine Gast-Firewall, in die man Löcher bohren müsste. Lauscht ein Port auf `0.0.0.0`, erreicht ihn das LAN. Das ist Absicht (siehe [10-sandbox-hardening.md](10-sandbox-hardening.md)); wenn du die VM abschotten willst, trenne ihren vSwitch im Hyper-V-Manager, statt dich mit einer Port-Allowlist herumzuschlagen.
 
-To find the VM's LAN IP from inside the VM: `hostname -I` (or `ip -4 addr show`).
+Die LAN-IP der VM findest du in der VM mit `hostname -I` (oder `ip -4 addr show`).
 
-## Notes
+## Hinweise
 
-- **Sandbox isolation** — putting the VM on the LAN means it can reach every other LAN device (router admin page, NAS, IoT, etc.). The sandbox boundaries we rely on are (a) *no host credentials inside the VM*, (b) *no host-shared drives or clipboards in unattended runs*, and (c) host-side Windows Firewall with the network profile set to Private. See [10-sandbox-hardening.md](10-sandbox-hardening.md). If you want the VM unable to talk to other LAN devices, segment at your router (VLAN / guest network) — that's a one-time router change, outside this repo.
+- **Sandbox-Isolation** – Hängt die VM im LAN, kann sie jedes andere Gerät im LAN erreichen (Verwaltungsseite des Routers, NAS, IoT usw.). Die Sandbox-Grenzen, auf die wir uns verlassen, sind (a) *keine Host-Zugangsdaten in der VM*, (b) *keine vom Host freigegebenen Laufwerke oder Zwischenablagen bei unbeaufsichtigten Läufen* und (c) die Windows-Firewall auf dem Host mit dem Netzwerkprofil „Privat“. Siehe [10-sandbox-hardening.md](10-sandbox-hardening.md). Soll die VM nicht mit anderen Geräten im LAN sprechen können, segmentiere am Router (VLAN / Gastnetz) – eine einmalige Änderung am Router, außerhalb dieses Repos.

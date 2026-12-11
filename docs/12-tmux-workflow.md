@@ -1,33 +1,33 @@
-# 12 — tmux workflow
+# 12 — tmux-Arbeitsablauf
 
-The pattern: **one long-running tmux server in the VM**, attached to from any machine on your LAN via SSH.
+Das Prinzip: **ein dauerhaft laufender tmux-Server in der VM**, an den du dich von jedem Rechner in deinem LAN per SSH anhängst.
 
-## One-time setup
+## Einmalige Einrichtung
 
-- The bootstrap script already installs `tmux`.
-- SSH config from [08-vscode-remote.md](08-vscode-remote.md) gives you `ssh ubuntu-sandbox` from any client.
+- Das Bootstrap-Skript installiert `tmux` bereits.
+- Die SSH-Konfiguration aus [08-vscode-remote.md](08-vscode-remote.md) ermöglicht `ssh ubuntu-sandbox` von jedem Client.
 
-## Daily flow
+## Täglicher Ablauf
 
 ```bash
-# From any machine on your LAN:
+# Von einem beliebigen Rechner im LAN:
 ssh ubuntu-sandbox
 
-# Inside the VM:
-tmux new -s work          # first time
-# ... do stuff ...
-# Ctrl-b d                # detach (the session keeps running)
-exit                      # close the SSH connection
+# In der VM:
+tmux new -s work          # beim ersten Mal
+# ... arbeiten ...
+# Strg-b d                # abhängen (die Sitzung läuft weiter)
+exit                      # SSH-Verbindung schließen
 
-# Later, from a different machine:
+# Später, von einem anderen Rechner:
 ssh ubuntu-sandbox
-tmux ls                   # list sessions
-tmux attach -t work       # reattach
+tmux ls                   # Sitzungen auflisten
+tmux attach -t work       # wieder anhängen
 ```
 
-The VM keeps the session alive across SSH disconnects, host reboots of *your client*, even VM reboots if you use `tmux-resurrect` (below).
+Die VM hält die Sitzung über SSH-Abbrüche und Neustarts *deines Clients* hinweg am Leben – mit `tmux-resurrect` (siehe unten) sogar über Neustarts der VM.
 
-## Useful aliases (`~/.bashrc` in the VM)
+## Nützliche Aliase (`~/.bashrc` in der VM)
 
 ```bash
 alias tn='tmux new -s'
@@ -36,31 +36,31 @@ alias tl='tmux ls'
 alias td='tmux detach'
 ```
 
-## A nicer config (`~/.tmux.conf` in the VM)
+## Eine angenehmere Konfiguration (`~/.tmux.conf` in der VM)
 
 ```tmux
-# Use Ctrl-a like screen (optional)
+# Strg-a wie bei screen verwenden (optional)
 set -g prefix C-a
 unbind C-b
 bind C-a send-prefix
 
-# Mouse, longer history, true color
+# Maus, längerer Verlauf, True Color
 set -g mouse on
 set -g history-limit 100000
 set -g default-terminal "tmux-256color"
 set -ga terminal-overrides ",xterm-256color:Tc"
 
-# Sane window/pane splits
+# Sinnvolle Tastenkürzel zum Teilen von Fenstern/Bereichen
 bind | split-window -h
 bind - split-window -v
 
-# Status bar shows hostname so you remember where you are
+# Statusleiste zeigt den Hostnamen, damit du weißt, wo du bist
 set -g status-right "#h | %Y-%m-%d %H:%M"
 ```
 
-## Surviving VM reboots
+## VM-Neustarts überstehen
 
-Add `tmux-resurrect` + `tmux-continuum` so sessions are auto-saved every 15 minutes and auto-restored on next login:
+`tmux-resurrect` + `tmux-continuum` ergänzen, damit Sitzungen alle 15 Minuten automatisch gespeichert und bei der nächsten Anmeldung automatisch wiederhergestellt werden:
 
 ```bash
 git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
@@ -72,23 +72,23 @@ set -g @continuum-restore 'on'
 set -g @continuum-save-interval '15'
 run '~/.tmux/plugins/tpm/tpm'
 EOF
-# In tmux: prefix + I to install plugins
+# In tmux: Präfix + I, um die Plugins zu installieren
 ```
 
-## Long-lived agent runs
+## Lang laufende Agenten-Läufe
 
-Pattern for letting Claude Code run autonomously for an hour:
+Muster, um Claude Code eine Stunde lang selbstständig arbeiten zu lassen:
 
 ```bash
 ssh ubuntu-sandbox
 tmux new -s claude
 cd ~/projects/whatever
 claude --dangerously-skip-permissions "implement the feature in TODO.md"
-# Ctrl-b d to detach -- it keeps running
+# Strg-b d zum Abhängen -- es läuft weiter
 ```
 
-Reattach later from any LAN machine: `ssh ubuntu-sandbox` → `tmux attach -t claude`.
+Später von jedem Rechner im LAN wieder anhängen: `ssh ubuntu-sandbox` → `tmux attach -t claude`.
 
-## Reliability tip: keep the SSH connection chatty
+## Tipp für Zuverlässigkeit: die SSH-Verbindung gesprächig halten
 
-Already in the recommended `~/.ssh/config` block (`ServerAliveInterval 30`). Without it, a sleeping laptop or a flaky AP will silently drop the SSH connection, and tmux is happy but you can't see it until the next attach.
+Steht bereits im empfohlenen `~/.ssh/config`-Block (`ServerAliveInterval 30`). Ohne diese Einstellung bricht ein Laptop im Ruhezustand oder ein wackeliger Access Point die SSH-Verbindung stillschweigend ab – tmux läuft zwar weiter, aber das merkst du erst beim nächsten Anhängen.

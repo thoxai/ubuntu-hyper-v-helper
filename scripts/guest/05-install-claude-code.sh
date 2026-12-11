@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Install Node.js 22 LTS + Claude Code globally, with a sandbox-appropriate
-# starter ~/.claude/settings.json (audit hook on, auto-updates on).
+# Node.js 22 LTS + Claude Code global installieren, mit einer für die Sandbox passenden
+# Start-~/.claude/settings.json (Audit-Hook an, automatische Aktualisierungen an).
 # Idempotent.
 
 set -euo pipefail
 
 if [[ $EUID -eq 0 ]]; then
-    echo "Run as your normal user, not root. The script uses sudo where needed." >&2
+    echo "Bitte mit dem normalen Benutzerkonto ausführen, nicht als root. Das Skript verwendet sudo, wo nötig." >&2
     exit 1
 fi
 
@@ -14,7 +14,7 @@ NODE_MAJOR="${NODE_MAJOR:-22}"
 
 # 1. Node.js
 if ! command -v node >/dev/null || [[ "$(node -v | sed 's/^v\([0-9]*\).*/\1/')" -lt "$NODE_MAJOR" ]]; then
-    echo "==> Installing Node.js $NODE_MAJOR LTS from NodeSource"
+    echo "==> Node.js $NODE_MAJOR LTS von NodeSource installieren"
     sudo apt-get update
     sudo apt-get install -y ca-certificates curl gnupg
     sudo install -m 0755 -d /etc/apt/keyrings
@@ -27,14 +27,14 @@ if ! command -v node >/dev/null || [[ "$(node -v | sed 's/^v\([0-9]*\).*/\1/')" 
     sudo apt-get update
     sudo apt-get install -y nodejs
 else
-    echo "==> Node $(node -v) already installed, skipping NodeSource setup"
+    echo "==> Node $(node -v) bereits installiert, NodeSource-Einrichtung wird übersprungen"
 fi
 
-echo "==> Installing jq (used by the audit hook below)"
+echo "==> jq installieren (wird vom Audit-Hook weiter unten verwendet)"
 sudo apt-get install -y jq
 
 # 2. Claude Code
-# Allow npm global installs without sudo by giving the user a per-user prefix.
+# Globale npm-Installationen ohne sudo ermöglichen, indem der Benutzer ein eigenes Präfix erhält.
 NPM_PREFIX="$HOME/.npm-global"
 mkdir -p "$NPM_PREFIX"
 npm config set prefix "$NPM_PREFIX"
@@ -44,17 +44,17 @@ if ! grep -q "$NPM_PREFIX/bin" "$HOME/.bashrc" 2>/dev/null; then
 fi
 export PATH="$NPM_PREFIX/bin:$PATH"
 
-echo "==> Installing @anthropic-ai/claude-code (latest)"
+echo "==> @anthropic-ai/claude-code installieren (neueste Version)"
 npm install -g @anthropic-ai/claude-code
 
-# 3. Starter ~/.claude/settings.json
+# 3. Start-~/.claude/settings.json
 mkdir -p "$HOME/.claude"
 SETTINGS="$HOME/.claude/settings.json"
 
 if [[ -f "$SETTINGS" ]]; then
-    echo "==> $SETTINGS already exists - leaving it alone"
+    echo "==> $SETTINGS existiert bereits - wird nicht verändert"
 else
-    echo "==> Writing starter $SETTINGS"
+    echo "==> Start-$SETTINGS schreiben"
     cat > "$SETTINGS" <<'JSON'
 {
   "autoUpdates": true,
@@ -75,45 +75,45 @@ else
 JSON
 fi
 
-# 4. Convenience alias
+# 4. Praktischer Alias
 if ! grep -q "alias cc=" "$HOME/.bashrc" 2>/dev/null; then
     echo "alias cc='claude --dangerously-skip-permissions'" >> "$HOME/.bashrc"
 fi
 
-# 5. ~/projects exists
+# 5. ~/projects existiert
 mkdir -p "$HOME/projects"
 
 cat <<EOM
 
-Claude Code installed:  $(command -v claude || echo '(not on PATH yet - open a new shell)')
-Version:                $(claude --version 2>/dev/null || echo '(open a new shell, then re-run: claude --version)')
+Claude Code installiert:  $(command -v claude || echo '(noch nicht im PATH - neue Shell öffnen)')
+Version:                  $(claude --version 2>/dev/null || echo '(neue Shell öffnen, dann erneut ausführen: claude --version)')
 
-NEXT STEPS:
+NÄCHSTE SCHRITTE:
 
-1) Open a new shell (or 'source ~/.bashrc') so the npm bin directory is on PATH:
+1) Eine neue Shell öffnen (oder 'source ~/.bashrc'), damit das npm-bin-Verzeichnis im PATH ist:
        source ~/.bashrc
 
-2) Authenticate. Pick one:
+2) Anmelden. Eine Variante wählen:
 
-   a) RECOMMENDED: create a SEPARATE API key in the Anthropic Console
-      named 'sandbox-vm' (so you can revoke it independently of your
-      personal key), then export it:
+   a) EMPFOHLEN: in der Anthropic Console einen SEPARATEN API-Schlüssel
+      namens 'sandbox-vm' anlegen (damit du ihn unabhängig von deinem
+      persönlichen Schlüssel widerrufen kannst) und dann exportieren:
           echo 'export ANTHROPIC_API_KEY="sk-ant-..."' >> ~/.bashrc
           source ~/.bashrc
 
-   b) Interactive login (if your CLI version supports it):
+   b) Interaktive Anmeldung (falls deine CLI-Version das unterstützt):
           claude auth login
 
-3) Smoke test:
+3) Funktionstest:
        cd ~/projects && mkdir hello && cd hello && git init
-       claude "create a hello.py that prints Hello from the sandbox"
+       claude "Erstelle eine hello.py, die Hallo aus der Sandbox ausgibt"
 
-4) For long unattended runs, use tmux + the alias:
+4) Für lange unbeaufsichtigte Läufe tmux + den Alias verwenden:
        tmux new -As claude
-       cc "implement the next item in TODO.md"
-       # Ctrl-b d to detach; reattach later from any client
+       cc "Setze den nächsten Punkt aus TODO.md um"
+       # Strg-b d zum Abhängen; später von jedem Client wieder anhängen
 
-Audit log of every Bash command Claude runs is at:  ~/.claude/audit-bash.log
+Das Audit-Log aller Bash-Befehle, die Claude ausführt, liegt unter:  ~/.claude/audit-bash.log
 
-See docs/13-claude-code-in-the-vm.md for the full daily workflow.
+Den vollständigen täglichen Ablauf beschreibt docs/13-claude-code-in-the-vm.md.
 EOM

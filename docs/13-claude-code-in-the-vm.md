@@ -1,65 +1,65 @@
-# 13 — Running Claude Code inside the sandbox VM
+# 13 — Claude Code in der Sandbox-VM ausführen
 
-This is the payoff of the rest of this repo. The VM is built so you can let Claude Code run with `--dangerously-skip-permissions` and not lie awake worrying about your host.
+Hier zahlt sich der Rest dieses Repos aus. Die VM ist so gebaut, dass du Claude Code mit `--dangerously-skip-permissions` laufen lassen kannst, ohne dir nachts Sorgen um deinen Host zu machen.
 
-## TL;DR daily flow
+## Kurzfassung: täglicher Ablauf
 
 ```bash
-# from any client on your LAN (host / WiFi laptop / etc.)
+# von einem beliebigen Client im LAN (Host / WLAN-Laptop / usw.)
 ssh ubuntu-sandbox
 
-# inside the VM
-tmux new -As claude            # named session you can reattach from anywhere
+# in der VM
+tmux new -As claude            # benannte Sitzung, an die du dich von überall wieder anhängen kannst
 cd ~/projects/some-repo
 claude --dangerously-skip-permissions
 ```
 
-Before each substantial task: take a host-side snapshot (`scripts/host/snapshot.ps1`). After: review the diff in VS Code Remote-SSH, run tests, decide to keep, commit, or roll the snapshot back.
+Vor jeder größeren Aufgabe: auf dem Host einen Snapshot anlegen (`scripts/host/snapshot.ps1`). Danach: den Diff in VS Code Remote-SSH prüfen, Tests ausführen und entscheiden, ob du behältst, committest oder den Snapshot zurückspielst.
 
-## 1. Install
+## 1. Installation
 
-Run [`scripts/guest/05-install-claude-code.sh`](../scripts/guest/05-install-claude-code.sh). It:
+[`scripts/guest/05-install-claude-code.sh`](../scripts/guest/05-install-claude-code.sh) ausführen. Es:
 
-1. Installs **Node.js 22 LTS** from NodeSource (Ubuntu 24.04's distro `nodejs` package is older than what Claude Code expects).
-2. Installs `@anthropic-ai/claude-code` globally with `npm`, using a per-user npm prefix at `~/.npm-global` so global installs don't need `sudo`.
-3. Creates a starter `~/.claude/settings.json` with sandbox-appropriate defaults (auto-updates on, audit hook on).
-4. Creates `~/projects/` if missing.
-5. Prints the auth instructions.
+1. Installiert **Node.js 22 LTS** von NodeSource (das `nodejs`-Paket von Ubuntu 24.04 ist älter, als Claude Code es erwartet).
+2. Installiert `@anthropic-ai/claude-code` global mit `npm`, und zwar mit einem benutzereigenen npm-Präfix unter `~/.npm-global`, damit globale Installationen kein `sudo` brauchen.
+3. Legt eine Start-`~/.claude/settings.json` mit für die Sandbox passenden Standardwerten an (automatische Aktualisierungen an, Audit-Hook an).
+4. Legt `~/projects/` an, falls es fehlt.
+5. Gibt die Anleitung zur Anmeldung aus.
 
-Verify (in a new shell, after the script finishes):
+Prüfen (in einer neuen Shell, nachdem das Skript fertig ist):
 
 ```bash
 claude --version
 which claude
 ```
 
-## 2. Authenticate
+## 2. Anmelden
 
-You have a few options — pick what fits how you bill:
+Es gibt mehrere Möglichkeiten – wähle, was zu deiner Abrechnung passt:
 
-- **Anthropic API key (recommended for sandbox):** create a *separate* API key in the Anthropic Console called something like `sandbox-vm` so you can revoke it independently of your personal key. Set it as an env var (in `~/.bashrc` or a per-project `.envrc`):
+- **Anthropic-API-Schlüssel (empfohlen für die Sandbox):** In der Anthropic Console einen *separaten* API-Schlüssel anlegen, etwa mit dem Namen `sandbox-vm`, damit du ihn unabhängig von deinem persönlichen Schlüssel widerrufen kannst. Als Umgebungsvariable setzen (in `~/.bashrc` oder einer projektbezogenen `.envrc`):
 
   ```bash
   export ANTHROPIC_API_KEY="sk-ant-..."
   ```
 
-- **`claude` interactive login flow:** check `claude --help` / `claude /login` — the CLI evolves quickly.
+- **Interaktive Anmeldung über `claude`:** siehe `claude --help` / `claude /login` – die CLI entwickelt sich schnell weiter.
 
-**Why a separate key:** if Claude Code on the sandbox does something silly (or a token leaks through prompt injection), you revoke the sandbox key in one click and your host workflow is unaffected.
+**Warum ein separater Schlüssel:** Stellt Claude Code in der Sandbox etwas Dummes an (oder gelangt ein Token per Prompt-Injection nach außen), widerrufst du den Sandbox-Schlüssel mit einem Klick, und dein Arbeitsablauf auf dem Host bleibt unberührt.
 
-> **Reconciliation with [10-sandbox-hardening.md](10-sandbox-hardening.md):** that doc says "don't put real credentials in the VM." The Anthropic API key here is a *separate, sandbox-scoped* credential whose only purpose is to be inside the VM — it's the exception that proves the rule. The rule is really "don't put credentials whose blast radius extends beyond the sandbox into the VM." Your *personal* API key, your real GitHub SSH key, your AWS creds — those stay out. A throwaway sandbox key is fine.
+> **Abgleich mit [10-sandbox-hardening.md](10-sandbox-hardening.md):** Dort heißt es „keine echten Zugangsdaten in der VM“. Der Anthropic-API-Schlüssel hier ist ein *separater, auf die Sandbox beschränkter* Zugang, dessen einziger Zweck es ist, in der VM zu liegen – die Ausnahme, die die Regel bestätigt. Eigentlich lautet die Regel: „Keine Zugangsdaten in die VM, deren Schadensradius über die Sandbox hinausreicht.“ Dein *persönlicher* API-Schlüssel, dein echter GitHub-SSH-Schlüssel, deine AWS-Zugangsdaten – die bleiben draußen. Ein Wegwerf-Schlüssel für die Sandbox ist in Ordnung.
 
-## 3. Settings: `~/.claude/settings.json`
+## 3. Einstellungen: `~/.claude/settings.json`
 
-The install script writes a starter file. Annotated:
+Das Installationsskript schreibt eine Startdatei. Mit Anmerkungen:
 
 ```jsonc
 {
-  // Keep claude up to date - one less manual chore on a sandbox you reset often.
+  // Claude aktuell halten - eine manuelle Aufgabe weniger auf einer Sandbox, die du oft zurücksetzt.
   "autoUpdates": true,
 
-  // Hooks let you observe/intervene around tool calls. We use one to audit
-  // every Bash command Claude runs to a log file you can grep later.
+  // Mit Hooks kannst du Tool-Aufrufe beobachten und eingreifen. Wir nutzen einen, um
+  // jeden Bash-Befehl, den Claude ausführt, in eine Logdatei zu schreiben, die du später durchsuchen kannst.
   "hooks": {
     "PreToolUse": [
       {
@@ -76,113 +76,113 @@ The install script writes a starter file. Annotated:
 }
 ```
 
-Tweak as you go. Useful additions:
+Passe sie nach und nach an. Nützliche Ergänzungen:
 
-- **Model choice:** add a `"model"` field if you want to pin to a specific Claude model rather than letting the CLI default change under you.
-- **Permissions allowlist:** even though you'll mostly run with `--dangerously-skip-permissions` here, the `permissions` block can encode what you *would* allow without prompting for the rare time you run without that flag. Check the official Claude Code docs for the current schema.
-- **Stop / SubagentStop hooks:** trigger desktop notifications, post to Slack, etc. when a long-running agent finishes.
+- **Modellwahl:** ein Feld `"model"` hinzufügen, wenn du dich auf ein bestimmtes Claude-Modell festlegen willst, statt dass sich der Standard der CLI unbemerkt ändert.
+- **Berechtigungs-Allowlist:** Auch wenn du hier meist mit `--dangerously-skip-permissions` arbeitest, kann der Block `permissions` festhalten, was du ohne Nachfrage *erlauben würdest* – für die seltenen Fälle, in denen du ohne dieses Flag arbeitest. Das aktuelle Schema steht in der offiziellen Dokumentation von Claude Code.
+- **Stop- / SubagentStop-Hooks:** Desktop-Benachrichtigungen auslösen, in Slack posten usw., wenn ein lang laufender Agent fertig ist.
 
-For anything beyond simple tweaks, ask Claude Code itself (`/config` or `/help`) — the schema evolves.
+Für alles über einfache Anpassungen hinaus frag Claude Code selbst (`/config` oder `/help`) – das Schema entwickelt sich weiter.
 
-The audit log grows forever; rotate it occasionally:
+Das Audit-Log wächst endlos; rotiere es gelegentlich:
 
 ```bash
 mv ~/.claude/audit-bash.log ~/.claude/audit-bash.log.$(date +%Y%m%d)
 gzip ~/.claude/audit-bash.log.*
 ```
 
-## 4. Project-level memory: `CLAUDE.md`
+## 4. Gedächtnis auf Projektebene: `CLAUDE.md`
 
-Claude Code auto-loads a `CLAUDE.md` at the project root (and walks up parents). Use it to capture the project conventions Claude can't infer from code alone:
+Claude Code lädt automatisch eine `CLAUDE.md` im Projektwurzelverzeichnis (und durchsucht die übergeordneten Verzeichnisse). Halte darin die Projektkonventionen fest, die Claude nicht allein aus dem Code ableiten kann:
 
 ```markdown
 # CLAUDE.md
 
-## Run / build / test
-- Install:  `pnpm install`
-- Dev:      `pnpm dev` (runs at localhost:3000)
-- Build:    `pnpm build`
-- Test:     `pnpm test` (vitest, watch off in CI)
-- Lint:     `pnpm lint --fix`
+## Ausführen / Bauen / Testen
+- Installieren: `pnpm install`
+- Entwickeln:   `pnpm dev` (läuft auf localhost:3000)
+- Bauen:        `pnpm build`
+- Testen:       `pnpm test` (vitest, im CI ohne Watch-Modus)
+- Linten:       `pnpm lint --fix`
 
-## Conventions
-- TypeScript strict everywhere.
-- All API routes under `src/app/api/`.
-- DB migrations live in `db/migrations/` - never edit existing migrations, add a new one.
-- Don't add comments to obvious code; only document non-obvious *why*.
+## Konventionen
+- Überall TypeScript im Strict-Modus.
+- Alle API-Routen unter `src/app/api/`.
+- DB-Migrationen liegen in `db/migrations/` - bestehende Migrationen nie bearbeiten, sondern eine neue anlegen.
+- Offensichtlichen Code nicht kommentieren; nur das nicht offensichtliche *Warum* dokumentieren.
 
-## Out of scope
-- Don't touch `vendor/` or `generated/` directories.
-- Don't add new npm dependencies without flagging it in your response.
+## Außerhalb des Umfangs
+- Verzeichnisse `vendor/` und `generated/` nicht anfassen.
+- Keine neuen npm-Abhängigkeiten hinzufügen, ohne in der Antwort darauf hinzuweisen.
 ```
 
-Keep it short. Long prompts dilute attention.
+Halte sie kurz. Lange Prompts verwässern die Aufmerksamkeit.
 
-## 5. The autonomous run pattern
+## 5. Das Muster für selbstständige Läufe
 
-For long unattended tasks (the whole reason you set up the sandbox):
+Für lange unbeaufsichtigte Aufgaben (der eigentliche Grund für die Sandbox):
 
 ```bash
 ssh ubuntu-sandbox
 tmux new -As claude
 cd ~/projects/the-repo
-git status                                    # confirm clean tree
-git checkout -b experiment/$(date +%s)        # so you can throw it away easily
+git status                                    # sauberen Arbeitsbaum prüfen
+git checkout -b experiment/$(date +%s)        # damit du ihn leicht verwerfen kannst
 claude --dangerously-skip-permissions \
-  "Read TODO.md and implement the first task end-to-end, including tests."
-# Ctrl-b d        # detach -- the session keeps running
+  "Lies TODO.md und setze die erste Aufgabe vollständig um, einschließlich Tests."
+# Strg-b d        # abhängen -- die Sitzung läuft weiter
 ```
 
-Reattach from any other LAN machine: `ssh ubuntu-sandbox` → `tmux attach -t claude`.
+Von jedem anderen Rechner im LAN wieder anhängen: `ssh ubuntu-sandbox` → `tmux attach -t claude`.
 
-For *recurring* autonomous runs, Claude Code's `/loop` command lets the agent re-fire a prompt on a schedule and `/schedule` lets you create cron-like triggers. Useful for things like "every 4 hours, check open PRs and respond to review comments." Both should only be used inside this sandbox VM.
+Für *wiederkehrende* selbstständige Läufe kann der Agent mit dem Befehl `/loop` von Claude Code einen Prompt nach Zeitplan erneut ausführen, und mit `/schedule` legst du cron-ähnliche Auslöser an. Praktisch für Dinge wie „prüfe alle 4 Stunden offene PRs und antworte auf Review-Kommentare“. Beides sollte nur in dieser Sandbox-VM genutzt werden.
 
-## 6. Working from VS Code Remote-SSH
+## 6. Arbeiten mit VS Code Remote-SSH
 
-You have two patterns that both work well:
+Zwei Muster funktionieren gut:
 
-### A. Claude Code as a VS Code extension (workspace install)
+### A. Claude Code als VS-Code-Erweiterung (Installation im Arbeitsbereich)
 
-- In a VS Code Remote-SSH window into the VM, install the Claude Code extension.
-- When prompted, install it as **Workspace** (not UI) — this is non-negotiable for the sandbox model. UI install would put the agent on your host.
-- Drive it from the chat panel; it reads `CLAUDE.md` and `.claude/settings.json` from the workspace.
+- In einem VS-Code-Remote-SSH-Fenster in der VM die Erweiterung Claude Code installieren.
+- Bei der Nachfrage als **Arbeitsbereich** (nicht UI) installieren – für das Sandbox-Modell ist das nicht verhandelbar. Eine UI-Installation würde den Agenten auf deinem Host ausführen.
+- Über das Chat-Panel steuern; die Erweiterung liest `CLAUDE.md` und `.claude/settings.json` aus dem Arbeitsbereich.
 
-### B. Claude Code in the integrated terminal
+### B. Claude Code im integrierten Terminal
 
-- Open a Remote-SSH terminal (which runs inside the VM).
-- Run `claude --dangerously-skip-permissions` directly.
-- Watch its output in the terminal while you read/edit files in adjacent tabs.
+- Ein Remote-SSH-Terminal öffnen (es läuft in der VM).
+- Direkt `claude --dangerously-skip-permissions` ausführen.
+- Die Ausgabe im Terminal verfolgen, während du in benachbarten Tabs Dateien liest und bearbeitest.
 
-Both leave files on the VM, agent execution on the VM, and only the editor UI on your client. Diffs, terminals, debug sessions, and forwarded ports all happen in the VM.
+Bei beiden bleiben die Dateien in der VM, der Agent läuft in der VM, und nur die Editor-Oberfläche liegt auf deinem Client. Diffs, Terminals, Debug-Sitzungen und weitergeleitete Ports laufen alle in der VM.
 
-## 7. Working from tmux + SSH (no GUI)
+## 7. Arbeiten mit tmux + SSH (ohne GUI)
 
-For pure terminal use, the workflow above is all you need. Add a couple of conveniences:
+Für die reine Terminalnutzung reicht der obige Ablauf. Ein paar Annehmlichkeiten dazu:
 
-- A shell alias for the common invocation: `alias cc='claude --dangerously-skip-permissions'` (the install script already adds this).
-- A tmux config that survives reboots ([12-tmux-workflow.md](12-tmux-workflow.md) covers `tmux-resurrect`).
+- Ein Shell-Alias für den üblichen Aufruf: `alias cc='claude --dangerously-skip-permissions'` (das Installationsskript legt ihn bereits an).
+- Eine tmux-Konfiguration, die Neustarts übersteht ([12-tmux-workflow.md](12-tmux-workflow.md) behandelt `tmux-resurrect`).
 
-## 8. Recovery: when things go sideways
+## 8. Wiederherstellung: wenn etwas schiefgeht
 
-The blast radius is **the VM**, by design. Recovery options, in order of cheapness:
+Der Schadensradius ist planmäßig **die VM**. Wiederherstellungsoptionen, vom günstigsten zum aufwendigsten:
 
-1. **Reset the experiment branch:** `git reset --hard origin/main && git clean -fd` — fast, keeps installed deps.
-2. **Roll the working tree back to the snapshot you took before the run:** see [11-checkpoints-backup.md](11-checkpoints-backup.md). Loses any uncommitted work since the snapshot.
-3. **Nuke the project clone and re-clone:** `rm -rf ~/projects/the-repo && git clone …`.
-4. **Roll the entire VM back to a clean baseline snapshot** (the "golden export" pattern).
+1. **Den Experiment-Branch zurücksetzen:** `git reset --hard origin/main && git clean -fd` – schnell, installierte Abhängigkeiten bleiben erhalten.
+2. **Den Arbeitsstand auf den Snapshot zurücksetzen, den du vor dem Lauf angelegt hast:** siehe [11-checkpoints-backup.md](11-checkpoints-backup.md). Alles seit dem Snapshot nicht Committete geht verloren.
+3. **Den Projekt-Klon löschen und neu klonen:** `rm -rf ~/projects/the-repo && git clone …`.
+4. **Die gesamte VM auf einen sauberen Basis-Snapshot zurücksetzen** (das Muster „Golden Export“).
 
-The agent **cannot reach** your host's files, your real SSH keys, your browser cookies, or your cloud credentials — *provided you followed the "don't put real credentials in the VM" rule* in [10-sandbox-hardening.md](10-sandbox-hardening.md) and used a separate sandbox Anthropic API key. It *can* reach other devices on your home LAN; if that matters to you, segment at the router (VLAN / guest network).
+Der Agent **kann nicht** auf die Dateien deines Hosts, deine echten SSH-Schlüssel, deine Browser-Cookies oder deine Cloud-Zugangsdaten zugreifen – *vorausgesetzt, du hast die Regel „keine echten Zugangsdaten in die VM“* aus [10-sandbox-hardening.md](10-sandbox-hardening.md) befolgt und einen separaten Sandbox-API-Schlüssel von Anthropic verwendet. Andere Geräte in deinem Heimnetz *kann* er erreichen; ist dir das wichtig, segmentiere am Router (VLAN / Gastnetz).
 
-## 9. Things to avoid in the sandbox VM
+## 9. Was du in der Sandbox-VM vermeiden solltest
 
-- ❌ Don't `gh auth login` with your real GitHub user on the VM. Use a dedicated `you-sandbox` account, a fine-grained PAT, or the per-VM device-code flow (`gh auth login -w`) which stores a token you can revoke independently.
-- ❌ Don't paste your `~/.ssh/id_*` keys into the VM "just for convenience".
-- ❌ Don't `gcloud auth application-default login` with your real account.
-- ❌ Don't enable Hyper-V Shared Drives or Enhanced Session drive redirection.
-- ❌ Don't run `claude` *on the host* after testing in the VM — easy muscle-memory mistake; alias `claude` on the host to print a "use the VM" warning if you want a guard.
+- ❌ Kein `gh auth login` mit deinem echten GitHub-Benutzer in der VM. Stattdessen ein eigenes Konto `du-sandbox`, ein fein granuliertes PAT oder die Gerätecode-Anmeldung pro VM (`gh auth login -w`) verwenden, die ein unabhängig widerrufbares Token speichert.
+- ❌ Deine `~/.ssh/id_*`-Schlüssel nicht „nur der Bequemlichkeit halber“ in die VM kopieren.
+- ❌ Kein `gcloud auth application-default login` mit deinem echten Konto.
+- ❌ Keine freigegebenen Hyper-V-Laufwerke und keine Laufwerksumleitung in der erweiterten Sitzung aktivieren.
+- ❌ `claude` nach Tests in der VM nicht *auf dem Host* ausführen – ein typischer Fehler aus Gewohnheit. Wer eine Absicherung will, legt auf dem Host einen Alias `claude` an, der den Hinweis „nutze die VM“ ausgibt.
 
-## 10. Pointers
+## 10. Weiterführendes
 
-- Claude Code docs: https://docs.claude.com/en/docs/claude-code (check the official site for the current settings/permissions schema)
-- This repo's hardening checklist: [10-sandbox-hardening.md](10-sandbox-hardening.md)
-- Snapshot/restore mechanics: [11-checkpoints-backup.md](11-checkpoints-backup.md)
+- Dokumentation von Claude Code: https://docs.claude.com/en/docs/claude-code (das aktuelle Schema für Einstellungen und Berechtigungen steht auf der offiziellen Website)
+- Härtungs-Checkliste dieses Repos: [10-sandbox-hardening.md](10-sandbox-hardening.md)
+- Funktionsweise von Snapshots und Wiederherstellung: [11-checkpoints-backup.md](11-checkpoints-backup.md)

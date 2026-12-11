@@ -1,90 +1,90 @@
-# 08 — VS Code Remote-SSH from any machine
+# 08 — VS Code Remote-SSH von jedem Rechner aus
 
-Run VS Code on the host (or any other machine on your LAN) and have it edit, run, debug, and terminal **inside the VM**. The whole project — including Claude Code, if you use the extension — runs in the VM, not on your host.
+VS Code läuft auf dem Host (oder einem beliebigen anderen Rechner im LAN), bearbeitet, startet, debuggt und öffnet Terminals aber **in der VM**. Das gesamte Projekt – inklusive Claude Code, falls du die Erweiterung nutzt – läuft in der VM, nicht auf deinem Host.
 
-## Why this is the right pattern
+## Warum das der richtige Ansatz ist
 
-- **Zero copy of the workspace.** Files live in the VM. Closing the laptop doesn't move them. Multiple clients can connect to the same VM.
-- **Same isolation guarantees.** The IDE is a thin client; the agent and tools all run remote. No host credential leakage just because you opened the editor.
-- **One bootstrap, every machine works.** Same SSH config works from every client.
+- **Keine Kopie des Arbeitsbereichs.** Die Dateien liegen in der VM. Klappst du den Laptop zu, bleiben sie, wo sie sind. Mehrere Clients können sich mit derselben VM verbinden.
+- **Dieselben Isolationsgarantien.** Die IDE ist nur ein schlanker Client; Agent und Werkzeuge laufen vollständig entfernt. Allein durch das Öffnen des Editors gelangen keine Host-Zugangsdaten nach außen.
+- **Einmal einrichten, jeder Rechner funktioniert.** Dieselbe SSH-Konfiguration funktioniert auf jedem Client.
 
-## Prerequisites
+## Voraussetzungen
 
-The bootstrap script ([`scripts/guest/01-bootstrap.sh`](../scripts/guest/01-bootstrap.sh)) already installs `openssh-server`. Run [`scripts/guest/04-prepare-vscode-remote.sh`](../scripts/guest/04-prepare-vscode-remote.sh) inside the VM to harden sshd (pubkey-only, no root, no password) and to create `~/projects`. It also prints a ready-to-paste SSH config snippet at the end.
+Das Bootstrap-Skript ([`scripts/guest/01-bootstrap.sh`](../scripts/guest/01-bootstrap.sh)) installiert bereits `openssh-server`. Führe in der VM [`scripts/guest/04-prepare-vscode-remote.sh`](../scripts/guest/04-prepare-vscode-remote.sh) aus, um sshd zu härten (nur Public Key, kein root, kein Passwort) und `~/projects` anzulegen. Am Ende gibt es außerdem einen fertigen SSH-Konfigurationsausschnitt zum Einfügen aus.
 
-Verify sshd:
+sshd prüfen:
 
 ```bash
 sudo systemctl status ssh         # active (running)
-ss -tlnp | grep ':22 '            # sshd is listening
+ss -tlnp | grep ':22 '            # sshd lauscht
 ```
 
-Ubuntu 24.04 ships glibc 2.39 — well above VS Code's 2.28 floor.
+Ubuntu 24.04 bringt glibc 2.39 mit – deutlich über der Mindestversion 2.28 von VS Code.
 
-## One-time setup (each client machine)
+## Einmalige Einrichtung (auf jedem Client-Rechner)
 
-1. Install **VS Code** (or VS Code Insiders / VSCodium / Cursor — they all support Remote-SSH).
-2. Install the **Remote-SSH** extension (`ms-vscode-remote.remote-ssh`). The "Remote Development" extension pack also adds Containers and WSL support if you want them.
-3. Generate an **ed25519 SSH key** if you don't have one:
+1. **VS Code** installieren (oder VS Code Insiders / VSCodium / Cursor – alle unterstützen Remote-SSH).
+2. Die Erweiterung **Remote-SSH** (`ms-vscode-remote.remote-ssh`) installieren. Das Erweiterungspaket „Remote Development“ bringt zusätzlich Unterstützung für Container und WSL mit, falls gewünscht.
+3. Einen **ed25519-SSH-Schlüssel** erzeugen, falls noch keiner vorhanden ist:
 
    ```bash
    ssh-keygen -t ed25519 -C "$(hostname)-to-ubuntu-sandbox" -f ~/.ssh/ubuntu_sandbox_ed25519
    ```
 
-4. Copy the public key into the VM (replace `<vm-LAN-ip>` with whatever your router gave it / you reserved):
+4. Den öffentlichen Schlüssel in die VM kopieren (`<LAN-IP-der-VM>` durch die Adresse ersetzen, die dein Router vergeben bzw. du reserviert hast):
 
    ```bash
-   ssh-copy-id -i ~/.ssh/ubuntu_sandbox_ed25519.pub youruser@<vm-LAN-ip>
+   ssh-copy-id -i ~/.ssh/ubuntu_sandbox_ed25519.pub deinbenutzer@<LAN-IP-der-VM>
    ```
 
-5. Add an entry to `~/.ssh/config` so VS Code (and tmux) know how to reach it:
+5. Einen Eintrag in `~/.ssh/config` ergänzen, damit VS Code (und tmux) wissen, wie die VM zu erreichen ist:
 
    ```sshconfig
    Host ubuntu-sandbox
-       HostName <vm-LAN-ip>
-       User youruser
+       HostName <LAN-IP-der-VM>
+       User deinbenutzer
        IdentityFile ~/.ssh/ubuntu_sandbox_ed25519
        IdentitiesOnly yes
        ServerAliveInterval 30
        ServerAliveCountMax 6
    ```
 
-6. From any shell: `ssh ubuntu-sandbox` should drop you into the VM with no password.
+6. In jeder Shell sollte `ssh ubuntu-sandbox` dich nun ohne Passwort in die VM bringen.
 
-If you're using a passphrase-protected key (recommended), make sure `ssh-agent` is running on the client so VS Code Remote-SSH doesn't prompt every connection.
+Verwendest du einen mit Passphrase geschützten Schlüssel (empfohlen), sorge dafür, dass auf dem Client `ssh-agent` läuft, damit VS Code Remote-SSH nicht bei jeder Verbindung nachfragt.
 
-## Connect VS Code
+## VS Code verbinden
 
-- `F1` (or Cmd/Ctrl-Shift-P) → **Remote-SSH: Connect to Host…** → pick `ubuntu-sandbox`.
-- VS Code installs `vscode-server` into `~/.vscode-server/` in the VM the first time. Takes a minute or two, then you're in.
-- File → Open Folder → pick a path **inside the VM** (e.g. `/home/youruser/projects/`). All terminals, tasks, debug sessions, and forwarded ports now run in the VM.
+- `F1` (oder Cmd/Strg-Umschalt-P) → **Remote-SSH: Connect to Host…** → `ubuntu-sandbox` wählen.
+- Beim ersten Mal installiert VS Code `vscode-server` in der VM unter `~/.vscode-server/`. Das dauert ein bis zwei Minuten, dann bist du drin.
+- Datei → Ordner öffnen → einen Pfad **in der VM** wählen (z. B. `/home/deinbenutzer/projects/`). Alle Terminals, Tasks, Debug-Sitzungen und weitergeleiteten Ports laufen nun in der VM.
 
-## Use from multiple machines
+## Nutzung von mehreren Rechnern
 
-The same `~/.ssh/config` entry works on every client. VS Code on each machine installs its own `vscode-server` lock once and reuses it after that. Two clients editing the same workspace at the same time is fine — it's a regular shared filesystem.
+Derselbe Eintrag in `~/.ssh/config` funktioniert auf jedem Client. VS Code installiert auf jedem Rechner einmalig seinen eigenen `vscode-server` und verwendet ihn danach wieder. Zwei Clients, die gleichzeitig denselben Arbeitsbereich bearbeiten, sind kein Problem – es ist ein ganz normales gemeinsames Dateisystem.
 
-## Forwarded ports for web preview
+## Weitergeleitete Ports für die Web-Vorschau
 
-When you start a web app inside the VM (e.g. `npm run dev` on `localhost:3000`), VS Code Remote-SSH **auto-forwards** that port back to your client. Just `Cmd/Ctrl-click` the URL in the VS Code terminal — opens in your local browser, served from the VM. No additional setup needed for dev preview.
+Startest du in der VM eine Web-App (z. B. `npm run dev` auf `localhost:3000`), **leitet VS Code Remote-SSH diesen Port automatisch** an deinen Client weiter. Einfach mit `Cmd/Strg-Klick` auf die URL im VS-Code-Terminal klicken – sie öffnet sich im lokalen Browser und wird aus der VM ausgeliefert. Für die Entwicklungsvorschau ist keine weitere Einrichtung nötig.
 
-## Extension placement: workspace vs UI
+## Wo Erweiterungen hingehören: Arbeitsbereich oder UI
 
-When you install an extension in a Remote-SSH window, VS Code asks where it should live:
+Installierst du in einem Remote-SSH-Fenster eine Erweiterung, fragt VS Code, wo sie laufen soll:
 
-- **Workspace (remote)** — language servers, linters, debuggers, **Claude Code**, anything that touches files or runs commands.
-- **UI (local)** — themes, key bindings, vim emulation, anything purely cosmetic.
+- **Arbeitsbereich (remote)** – Language Server, Linter, Debugger, **Claude Code**, alles, was Dateien anfasst oder Befehle ausführt.
+- **UI (lokal)** – Farbschemata, Tastenbelegungen, Vim-Emulation, alles rein Kosmetische.
 
-For Claude Code with `--dangerously-skip-permissions`, **install it as a workspace extension** so the agent runs inside the VM sandbox. If you install it locally, it'll touch your host filesystem — defeats the entire point.
+Für Claude Code mit `--dangerously-skip-permissions` gilt: **als Arbeitsbereichserweiterung installieren**, damit der Agent in der VM-Sandbox läuft. Installierst du sie lokal, greift sie auf das Dateisystem deines Hosts zu – und der ganze Zweck ist dahin.
 
 ## Alternative IDEs
 
-- **JetBrains Gateway** (free) → same idea for IntelliJ / PyCharm / WebStorm. Pointed at the same SSH config, works the same way.
-- **Cursor** uses the same Remote-SSH protocol; the config above works as-is.
-- **Zed** has a remote dev mode in beta as of late 2025 — same SSH path.
+- **JetBrains Gateway** (kostenlos) → dasselbe Prinzip für IntelliJ / PyCharm / WebStorm. Mit derselben SSH-Konfiguration funktioniert es genauso.
+- **Cursor** nutzt dasselbe Remote-SSH-Protokoll; die obige Konfiguration funktioniert unverändert.
+- **Zed** hat seit Ende 2025 einen Remote-Entwicklungsmodus in der Beta – über denselben SSH-Weg.
 
-## Troubleshooting
+## Fehlerbehebung
 
-- **"Could not establish connection"** → from a shell, run `ssh -v ubuntu-sandbox` and read the verbose output. Almost always: wrong IP, wrong key, or sshd not running in the VM.
-- **`vscode-server` install hangs** → check disk space in the VM (`df -h ~`). The server is ~200 MB but the install pulls more during first-run extension installs.
-- **Connection drops every few minutes** → bump `ServerAliveInterval` lower in the SSH config (e.g. 15) or set `ClientAliveInterval 30` in the VM's `/etc/ssh/sshd_config` (the prepare script already does this).
-- **Lots of CPU in `node` from VS Code** → typically a workspace extension scanning a huge `node_modules`. Add `**/node_modules` to `files.watcherExclude` in the workspace settings.
+- **„Could not establish connection“** → in einer Shell `ssh -v ubuntu-sandbox` ausführen und die ausführliche Ausgabe lesen. Fast immer: falsche IP, falscher Schlüssel oder sshd läuft in der VM nicht.
+- **Installation von `vscode-server` hängt** → Speicherplatz in der VM prüfen (`df -h ~`). Der Server selbst hat ~200 MB, beim ersten Installieren von Erweiterungen kommt aber mehr dazu.
+- **Verbindung bricht alle paar Minuten ab** → `ServerAliveInterval` in der SSH-Konfiguration verringern (z. B. auf 15) oder in `/etc/ssh/sshd_config` der VM `ClientAliveInterval 30` setzen (das Vorbereitungsskript erledigt das bereits).
+- **Hohe CPU-Last durch `node` von VS Code** → meist eine Arbeitsbereichserweiterung, die ein riesiges `node_modules` durchsucht. `**/node_modules` in den Arbeitsbereichseinstellungen zu `files.watcherExclude` hinzufügen.

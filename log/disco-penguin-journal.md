@@ -1,15 +1,15 @@
-# Installation notes for disco-penguin
+# Installationsnotizen für disco-penguin
 
-Test VM for the first real end-to-end run of the guest scripts. The VM itself was created by hand from a slightly-imperfect earlier pass at the docs; we're now running the guest scripts in order and recording what actually happens.
+Test-VM für den ersten echten Durchlauf der Gast-Skripte von Anfang bis Ende. Die VM selbst wurde von Hand nach einer leicht fehlerhaften früheren Fassung der Dokumentation angelegt; jetzt führen wir die Gast-Skripte der Reihe nach aus und halten fest, was tatsächlich passiert.
 
-## Pre-bootstrap
+## Vor dem Bootstrap
 
-Installed by hand before invoking any repo scripts:
+Von Hand installiert, bevor irgendein Skript aus dem Repo aufgerufen wurde:
 
 ```bash
 sudo apt update && apt-get full-upgrade
 
-# These commands will prevent the desktop from automatically locking when it's idle.
+# Diese Befehle verhindern, dass der Desktop sich im Leerlauf automatisch sperrt.
 gsettings set org.gnome.desktop.screensaver lock-enabled false
 gsettings set org.gnome.desktop.session idle-delay 0
 gsettings set org.gnome.settings-daemon.plugins.power sleep-inactive-ac-timeout 0

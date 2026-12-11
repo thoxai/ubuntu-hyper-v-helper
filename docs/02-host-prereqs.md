@@ -1,35 +1,35 @@
-# 02 — Windows 11 host prerequisites
+# 02 — Voraussetzungen auf dem Windows-11-Host
 
-Before you do anything else.
+Vor allen anderen Schritten erledigen.
 
-## 1. Confirm hardware support
+## 1. Hardwareunterstützung prüfen
 
-- **CPU virtualization** (Intel VT-x or AMD-V) and **SLAT** must be enabled in BIOS/UEFI. Check Task Manager → Performance → CPU; "Virtualization: Enabled" should be present.
-- Open an elevated PowerShell and run `systeminfo | findstr /C:"Hyper-V"`. All four lines should say "Yes" (or "A hypervisor has been detected" if Hyper-V is already on).
+- **CPU-Virtualisierung** (Intel VT-x oder AMD-V) und **SLAT** müssen im BIOS/UEFI aktiviert sein. Im Task-Manager → Leistung → CPU sollte „Virtualisierung: Aktiviert“ stehen.
+- Eine PowerShell mit Administratorrechten öffnen und `systeminfo | findstr /C:"Hyper-V"` ausführen. Alle vier Zeilen sollten „Ja“ melden (oder „Es wurde ein Hypervisor erkannt“, falls Hyper-V bereits aktiv ist).
 
-## 2. Enable Hyper-V
+## 2. Hyper-V aktivieren
 
-- `Settings → System → Optional features → More Windows features` → tick **Hyper-V** (and its sub-features). Reboot when prompted.
-- Or PowerShell: `Enable-WindowsOptionalFeature -Online -FeatureName Microsoft-Hyper-V -All`. Reboot.
+- `Einstellungen → System → Optionale Features → Weitere Windows-Features` → **Hyper-V** (inklusive Unterfunktionen) anhaken. Bei Aufforderung neu starten.
+- Oder per PowerShell: `Enable-WindowsOptionalFeature -Online -FeatureName Microsoft-Hyper-V -All`. Neu starten.
 
-## 3. Confirm host-side Enhanced Session Mode is allowed
+## 3. Prüfen, ob der erweiterte Sitzungsmodus auf dem Host erlaubt ist
 
-Hyper-V Manager → **Hyper-V Settings** (right-hand panel) → **Server: Enhanced Session Mode Policy** and **User: Enhanced Session Mode** — both should be **enabled**. If either is off, vmconnect's Enhanced Session won't appear no matter what you set on the VM.
+Hyper-V-Manager → **Hyper-V-Einstellungen** (rechter Bereich) → **Server: Richtlinie für den erweiterten Sitzungsmodus** und **Benutzer: Erweiterter Sitzungsmodus** – beide müssen **aktiviert** sein. Ist einer davon aus, erscheint die erweiterte Sitzung in vmconnect nicht, egal was an der VM eingestellt ist.
 
-## 4. Pick install media
+## 4. Installationsmedium wählen
 
-- Download the **official Ubuntu 24.04.x desktop ISO** from `https://releases.ubuntu.com/24.04/`. Verify the SHA256 against the `SHA256SUMS` file alongside it.
-- Don't use the **Hyper-V Quick Create gallery** image for this build — it ships with shared folders and clipboard sharing pre-enabled, the opposite of what you want for a sandbox.
+- Das **offizielle Desktop-ISO von Ubuntu 24.04.x** von `https://releases.ubuntu.com/24.04/` herunterladen. Die SHA256-Prüfsumme mit der danebenliegenden Datei `SHA256SUMS` abgleichen.
+- Für diesen Aufbau **nicht** das Image aus der **Hyper-V-Schnellerstellung** (Quick Create) verwenden – dort sind freigegebene Ordner und eine gemeinsame Zwischenablage bereits aktiviert, also das Gegenteil dessen, was man für eine Sandbox will.
 
-## 5. Pick a VHDX directory with space
+## 5. VHDX-Verzeichnis mit genügend Platz wählen
 
-The docs default to `D:\Hyper-V\sandbox\`. Make sure that path exists and has at least 50 GB free (the dynamic VHDX starts small but grows toward its 200 GB max as you install software and pull Docker images). On a single-disk laptop, `C:\Hyper-V\sandbox\` is fine.
+Die Dokumentation geht standardmäßig von `D:\Hyper-V\sandbox\` aus. Stelle sicher, dass der Pfad existiert und mindestens 50 GB frei sind (die dynamische VHDX startet klein, wächst aber bis zu ihrem Maximum von 200 GB, wenn du Software installierst und Docker-Images lädst). Auf einem Laptop mit nur einer Festplatte ist `C:\Hyper-V\sandbox\` in Ordnung.
 
-## 6. Confirm wired Ethernet to your router
+## 6. Kabelgebundenes Ethernet zum Router prüfen
 
-This setup assumes the host's primary network is a **wired Ethernet adapter** plugged into your home router. That's what makes the External Switch path work without the WiFi-MAC issue. Check `Get-NetAdapter | Where-Object Status -eq Up` — you should see your `Ethernet` (or similar) adapter listed.
+Dieser Aufbau setzt voraus, dass das primäre Netzwerk des Hosts ein **kabelgebundener Ethernet-Adapter** am Heimrouter ist. Nur so funktioniert der externe Switch ohne das WLAN-MAC-Problem. Mit `Get-NetAdapter | Where-Object Status -eq Up` prüfen – dein `Ethernet`-Adapter (oder ähnlich) sollte aufgeführt sein.
 
-## 7. Optional but recommended
+## 7. Optional, aber empfohlen
 
-- Install **Windows Terminal** — a far nicer PowerShell experience for the few PS commands you'll run.
-- Install **VS Code** on the host now if you want; you'll wire up Remote-SSH later (see [08-vscode-remote.md](08-vscode-remote.md)).
+- **Windows Terminal** installieren – deutlich angenehmer für die wenigen PowerShell-Befehle, die du ausführen wirst.
+- **VS Code** gleich auf dem Host installieren, wenn du möchtest; Remote-SSH richtest du später ein (siehe [08-vscode-remote.md](08-vscode-remote.md)).

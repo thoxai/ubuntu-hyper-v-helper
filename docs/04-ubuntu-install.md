@@ -1,18 +1,18 @@
-# 04 — Install Ubuntu 24.04 desktop & first-boot bootstrap
+# 04 — Ubuntu 24.04 Desktop installieren & Ersteinrichtung
 
-## During the installer
+## Während der Installation
 
-- **Language / keyboard** as desired.
-- **Updates and other software** → "Normal installation"; tick "Download updates while installing" if you have bandwidth.
-- **Installation type** → "Erase disk and install Ubuntu". This is the 200 GB VHDX, fully sandboxed.
-- **Who are you?**
-  - Pick a real password (not `password123`).
-  - **Leave "Log in automatically" UNCHECKED.** xrdp won't work cleanly if the desktop user is auto-logged-in locally.
-- Reboot when prompted. After it comes back up, eject the ISO (Hyper-V Manager → Settings → DVD Drive → None) and move **Hard Drive** above **DVD Drive** in the Firmware boot order so future boots don't drop into the installer.
+- **Sprache / Tastatur** nach Wunsch.
+- **Aktualisierungen und andere Software** → „Normale Installation“; „Aktualisierungen während der Installation herunterladen“ anhaken, wenn die Bandbreite es hergibt.
+- **Installationsart** → „Festplatte löschen und Ubuntu installieren“. Das ist die 200-GB-VHDX, vollständig abgeschottet.
+- **Wer sind Sie?**
+  - Ein echtes Passwort wählen (nicht `password123`).
+  - **„Automatisch anmelden“ NICHT anhaken.** xrdp funktioniert nicht sauber, wenn der Desktop-Benutzer lokal automatisch angemeldet wird.
+- Bei Aufforderung neu starten. Danach das ISO auswerfen (Hyper-V-Manager → Einstellungen → DVD-Laufwerk → Keine) und in der Startreihenfolge unter Firmware die **Festplatte** über das **DVD-Laufwerk** schieben, damit künftige Starts nicht im Installer landen.
 
-## First-boot bootstrap inside the VM
+## Ersteinrichtung in der VM
 
-Open a terminal in the VM and run:
+In der VM ein Terminal öffnen und ausführen:
 
 ```bash
 sudo apt update && sudo apt install -y git
@@ -21,28 +21,28 @@ cd ubuntu-hyper-v-helper
 ./scripts/guest/01-bootstrap.sh
 ```
 
-The script:
+Das Skript:
 
-1. Updates the system.
-2. Installs the **Hyper-V virtual / cloud tools** for the HWE kernel:
+1. Aktualisiert das System.
+2. Installiert die **Hyper-V-Werkzeuge (virtual / cloud)** für den HWE-Kernel:
    - `linux-tools-virtual-hwe-24.04`
-   - `linux-cloud-tools-virtual-hwe-24.04` (this is where the kvp daemon and its systemd unit live on 24.04 — the standalone `hv-kvp-daemon-init` package from the 16.04 era is no longer needed)
-3. Symlinks `hv_get_dhcp_info` / `hv_get_dns_info` from `/usr/sbin/` into `/usr/libexec/hypervkvpd/` to silence the journald spam from the KVP daemon (only if those binaries are present).
-4. Installs an **udev rule** that sets the `none` I/O scheduler on virtual disks (per Microsoft's Linux-on-Hyper-V best-practice guide).
-5. Installs `openssh-server` and enables it (so VS Code Remote-SSH and tmux-over-SSH work; see [08-vscode-remote.md](08-vscode-remote.md) and [12-tmux-workflow.md](12-tmux-workflow.md)).
-6. Installs basic developer tooling: `git`, `curl`, `wget`, `tmux`, `htop`, `unzip`, `ca-certificates`, `jq`, `build-essential`.
+   - `linux-cloud-tools-virtual-hwe-24.04` (hier liegen unter 24.04 der KVP-Daemon und seine systemd-Unit – das eigenständige Paket `hv-kvp-daemon-init` aus Zeiten von 16.04 wird nicht mehr benötigt)
+3. Verlinkt `hv_get_dhcp_info` / `hv_get_dns_info` von `/usr/sbin/` nach `/usr/libexec/hypervkvpd/`, um die journald-Fehlermeldungen des KVP-Daemons zu unterdrücken (nur, falls diese Programme vorhanden sind).
+4. Installiert eine **udev-Regel**, die für virtuelle Festplatten den I/O-Scheduler `none` setzt (gemäß Microsofts Best-Practice-Leitfaden für Linux unter Hyper-V).
+5. Installiert und aktiviert `openssh-server` (damit VS Code Remote-SSH und tmux über SSH funktionieren; siehe [08-vscode-remote.md](08-vscode-remote.md) und [12-tmux-workflow.md](12-tmux-workflow.md)).
+6. Installiert grundlegende Entwicklerwerkzeuge: `git`, `curl`, `wget`, `tmux`, `htop`, `unzip`, `ca-certificates`, `jq`, `build-essential`.
 
-Reboot once after the script finishes. The Hyper-V integration daemons (KVP, fcopy, VSS) fail to start in-place right after install — systemd hasn't wired up the `vmbus!hv_kvp` device unit yet — but they come up cleanly on the next boot.
+Nach Abschluss des Skripts einmal neu starten. Die Hyper-V-Integrationsdienste (KVP, fcopy, VSS) starten direkt nach der Installation nicht – systemd hat die Geräte-Unit `vmbus!hv_kvp` noch nicht eingebunden –, beim nächsten Start laufen sie aber sauber an.
 
 ```bash
 sudo reboot
 ```
 
-After the reboot, confirm the daemons are in the expected state:
+Nach dem Neustart prüfen, ob die Dienste im erwarteten Zustand sind:
 
 ```bash
 systemctl is-active hv-kvp-daemon hv-fcopy-daemon hv-vss-daemon
-# expect: active / inactive / active
+# erwartet: active / inactive / active
 ```
 
-`hv-fcopy-daemon` stays `inactive` because we keep the host-side "Guest services" integration disabled — see [10-sandbox-hardening.md](10-sandbox-hardening.md). The daemon unit is installed and enabled; it just skips starting until/unless `/dev/vmbus/hv_fcopy` shows up.
+`hv-fcopy-daemon` bleibt `inactive`, weil wir den Integrationsdienst „Gastdienste“ auf dem Host deaktiviert lassen – siehe [10-sandbox-hardening.md](10-sandbox-hardening.md). Die Unit ist installiert und aktiviert; sie startet nur nicht, solange `/dev/vmbus/hv_fcopy` nicht auftaucht.
