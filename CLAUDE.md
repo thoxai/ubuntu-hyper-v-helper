@@ -23,6 +23,7 @@ Dokumentation und Hilfsskripte zum Aufbau einer Ubuntu-24.04-Desktop-VM unter Hy
 - **Die Isolation zwischen Host und VM ist der eigentliche Zweck.** Keine Dokumente oder Skripte hinzufügen, die Host-Ordner einbinden, die Host-Zwischenablage in lang laufenden Sitzungen teilen oder Host-Zugangsdaten in die VM kopieren. Wenn eine Funktion die Isolation schwächen würde, ausdrücklich darauf hinweisen.
 - **xrdp nutzt das TigerVNC-Backend**, nicht Xorg (das Xorg-Backend hat seit Februar 2025 eine Regression). Das Installationsskript muss `/etc/xrdp/xrdp.ini` und `/etc/xrdp/sesman.ini` tatsächlich bearbeiten, um das Backend umzustellen – es reicht nicht, nur die TigerVNC-Pakete zu installieren.
 - **Docker ist Docker CE aus dem offiziellen apt-Repository**, nicht das Snap-Paket und nicht Docker Desktop.
+- **Optionale Windows-11-VM (`docs/14-windows-vm.md`) ist eine Ergänzung, kein Ersatz** für die Ubuntu-VM. Abweichend gelten dort: Secure-Boot-Vorlage „Microsoft Windows“, vTPM an, Windows-Firewall bleibt an (gezielte Port-Freigaben statt abschalten), der Agent läuft unter einem Standardbenutzer ohne Administratorrechte. Für Windows gibt es keine Gast-Skripte – nur dokumentierte PowerShell-Blöcke. Die übrigen Isolationsregeln gelten unverändert.
 
 ## Skriptkonventionen
 
@@ -71,5 +72,5 @@ Beide:
 - Keine Binärdateien hinzufügen (Screenshots, ISOs, VHDX-Vorlagen).
 - Ohne Rücksprache keine weiteren Unterverzeichnisse außer `docs/` und `scripts/{host,guest}/` einführen.
 - NAT-Switch, Portweiterleitung oder Tailscale nicht wieder einführen – sie wurden im Zuge der Verschlankung bewusst entfernt. Vor einer Wiedereinführung Rücksprache halten.
-- Kein Firewall-Skript für den Gast und keine `ufw`-Allowlist wieder einführen. Die VM soll im LAN auf jedem Port, an den sich eine Anwendung bindet, vollständig erreichbar sein; ausgehende Filterung nach Protokoll/Port ist für das Bedrohungsmodell der Agenten-Isolation nicht die richtige Ebene (wer einen Notausschalter will, trennt den vSwitch). Das wurde geprüft und bewusst entfernt.
+- Kein Firewall-Skript für den Ubuntu-Gast und keine `ufw`-Allowlist wieder einführen. Die VM soll im LAN auf jedem Port, an den sich eine Anwendung bindet, vollständig erreichbar sein; ausgehende Filterung nach Protokoll/Port ist für das Bedrohungsmodell der Agenten-Isolation nicht die richtige Ebene (wer einen Notausschalter will, trennt den vSwitch). Das wurde geprüft und bewusst entfernt.
 - Keine Mobilitätsszenarien oder Szenarien außerhalb des LANs erfinden („Laptop im Café“, Roaming usw.). Der Host ist ein stationärer Windows-11-Pro-Desktop-PC am kabelgebundenen Ethernet; alles zum Thema „was, wenn die VM in ein anderes Netz umzieht“ liegt außerhalb des Umfangs.

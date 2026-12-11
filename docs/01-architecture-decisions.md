@@ -33,4 +33,17 @@ Verschachtelte Virtualisierung wird in zahllosen Blogbeiträgen unnötig empfohl
 | Switch | `External-Wired` (extern, an die kabelgebundene Netzwerkkarte des Hosts gebunden) | manuelles Anlegen im Hyper-V-Manager |
 | LAN-IP der VM | DHCP vom Heimrouter (für Stabilität im Router reservieren) | NetworkManager (automatisch) |
 
-Wenn du einen dieser Werte änderst, passe auch [03-create-vm.md](03-create-vm.md) und [05-networking.md](05-networking.md) an, damit die Dokumentation stimmt.
+### Optionale Windows-VM ([14-windows-vm.md](14-windows-vm.md))
+
+| Variable | Standardwert | Verwendet in |
+|---|---|---|
+| VM-Name | `windows-sandbox` | [14-windows-vm.md](14-windows-vm.md) und `snapshot.ps1 -VMName` |
+| Arbeitsspeicher | `12 GB` statisch (16 GB mit Visual Studio) | manuelles Anlegen der VM |
+| vCPUs | `4` | manuelles Anlegen der VM |
+| Festplatte | `150 GB` dynamische VHDX, Standard-Blockgröße | manuelles Anlegen der VM |
+| Secure-Boot-Vorlage / TPM | `Microsoft Windows` / vTPM an | manuelles Anlegen der VM |
+| Switch | `External-Wired` (derselbe wie für die Ubuntu-VM) | Hyper-V-Manager |
+| Arbeitskonto | lokaler Standardbenutzer `dev` (ohne Administratorrechte) | [14-windows-vm.md](14-windows-vm.md) |
+| Gast-Firewall | Windows-Firewall an, Profil „Privat“, Ports gezielt freigeben | [14-windows-vm.md](14-windows-vm.md) |
+
+Wenn du einen dieser Werte änderst, passe auch [03-create-vm.md](03-create-vm.md) und [05-networking.md](05-networking.md) (bzw. für die Windows-VM [14-windows-vm.md](14-windows-vm.md)) an, damit die Dokumentation stimmt.

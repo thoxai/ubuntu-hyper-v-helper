@@ -24,6 +24,7 @@ Vorausgesetzt wird, dass der Host per **kabelgebundenem Ethernet** mit dem Heimr
 11. **Prüfpunkte / Backup-Disziplin** – [docs/11-checkpoints-backup.md](docs/11-checkpoints-backup.md)
 12. **tmux-Arbeitsablauf** – [docs/12-tmux-workflow.md](docs/12-tmux-workflow.md)
 13. **Claude Code in der Sandbox ausführen** – [`scripts/guest/05-install-claude-code.sh`](scripts/guest/05-install-claude-code.sh) ausführen (siehe [docs/13-claude-code-in-the-vm.md](docs/13-claude-code-in-the-vm.md))
+14. **Optional: Windows-11-VM als zusätzliche Sandbox** für Windows-Software (manuell, kein Skript) – [docs/14-windows-vm.md](docs/14-windows-vm.md)
 
 ## Warum genau diese Entscheidungen
 
@@ -48,7 +49,8 @@ Die vollständige Entscheidungsmatrix (Generation 2, MS-UEFI-Zertifizierungsstel
 │   ├── 10-sandbox-hardening.md
 │   ├── 11-checkpoints-backup.md
 │   ├── 12-tmux-workflow.md
-│   └── 13-claude-code-in-the-vm.md
+│   ├── 13-claude-code-in-the-vm.md
+│   └── 14-windows-vm.md            (optional: zusätzliche Windows-11-VM)
 └── scripts/
     ├── host/                   PowerShell – auf dem Windows-11-Host als Administrator ausführen
     │   └── snapshot.ps1            (einziges Host-Skript; alles andere läuft manuell per GUI/PS)
